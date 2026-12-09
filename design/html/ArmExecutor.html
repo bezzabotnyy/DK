@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>АРМ исполнителя: заявка в работе</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5FD1}a:hover{color:#174AA6}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; font-family: 'Golos Text', system-ui, sans-serif; color: #0F1B2D; background: #F4F6F9; display: flex; flex-direction: column; overflow: hidden">
+  <header style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #0F1B2D; color: #FFFFFF">
+    <span style="display: flex; flex-direction: column; line-height: 1.25">
+      <strong style="font-size: 16px">МУП «Дорсервис»</strong>
+      <span style="font-size: 12px; color: #A9B6C8">Пётр К. · исполнитель</span>
+    </span>
+    <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; background: #23324A; padding: 6px 10px; border-radius: 999px">
+      <span style="width: 8px; height: 8px; border-radius: 50%; background: #4CC38A"></span>на смене
+    </span>
+  </header>
+
+  <div role="tablist" aria-label="Мои заявки" style="display: flex; gap: 4px; margin: 14px 16px 0; padding: 4px; background: #E4E9F0; border-radius: 12px">
+    <button type="button" role="tab" aria-selected="false" style="flex: 1; font: inherit; font-size: 14px; padding: 9px 4px; min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: #33425A; cursor: pointer">Назначены · 2</button>
+    <button type="button" role="tab" aria-selected="true" style="flex: 1; font: inherit; font-size: 14px; font-weight: 600; padding: 9px 4px; min-height: 40px; border: 0; border-radius: 9px; background: #FFFFFF; color: #0F1B2D; cursor: pointer">В работе · 1</button>
+    <button type="button" role="tab" aria-selected="false" style="flex: 1; font: inherit; font-size: 14px; padding: 9px 4px; min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: #33425A; cursor: pointer">Готово · 14</button>
+  </div>
+
+  <article aria-label="Заявка 2026-0139" style="margin: 12px 16px 0; background: #FFFFFF; border: 1px solid #E1E6ED; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <span style="font-size: 13px; color: #5B6B7F">№ 2026-0139 · с 10:40</span>
+      <span style="padding: 3px 10px; border-radius: 999px; background: #FFF1D6; color: #8A5A00; font-size: 13px; font-weight: 600">В работе</span>
+    </div>
+    <h1 style="margin: 0; font-size: 21px; font-weight: 700">Яма на проезжей части</h1>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+      <span style="font-size: 15px; color: #33425A">ул. Советская, 45</span>
+      <a href="#route" style="font-size: 14px; font-weight: 600; text-decoration: none; padding: 10px 0">Маршрут</a>
+    </div>
+    <figure style="margin: 0; display: flex; flex-direction: column; gap: 4px">
+      <div style="height: 120px; border-radius: 12px; background: repeating-linear-gradient(135deg, #E4E9F0 0 10px, #EDF1F6 10px 20px); display: flex; align-items: center; justify-content: center; color: #5B6B7F; font-size: 14px">Фото жителя</div>
+      <figcaption style="font-size: 12px; color: #5B6B7F">«До» · от жителя, 08:03</figcaption>
+    </figure>
+
+    <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 4px">
+      <span style="font-size: 15px; font-weight: 600">Фото «После»</span>
+      <button type="button" style="font: inherit; height: 96px; border-radius: 12px; border: 2px dashed #B9CDF3; background: #F3F7FE; color: #1A4FB0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        <span style="font-size: 15px; font-weight: 600">Сделать фото</span>
+        <span style="font-size: 12px; color: #33425A">с того же места, что и фото «До»</span>
+      </button>
+    </div>
+
+    <button type="button" disabled aria-describedby="done-hint" style="font: inherit; font-size: 16px; font-weight: 600; padding: 13px; min-height: 48px; border-radius: 12px; border: 0; background: #C5CEDA; color: #FFFFFF; cursor: not-allowed; margin-top: 4px">Отметить выполненной</button>
+    <span id="done-hint" style="font-size: 13px; color: #5B6B7F; text-align: center">Сначала приложите фото «После»</span>
+  </article>
+
+  <a href="#help" style="margin: 12px 16px 0; text-align: center; padding: 12px; border-radius: 12px; border: 1px solid #D3DAE4; background: #FFFFFF; color: #0F1B2D; font-size: 15px; font-weight: 500; text-decoration: none">Не могу выполнить: написать менеджеру</a>
+</div>
+</x-dc>
+
+</body>
+</html>
