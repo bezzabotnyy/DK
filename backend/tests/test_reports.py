@@ -1,5 +1,6 @@
 """Отчёт на фиксированном наборе данных с известными временами → точные числа; выгрузки."""
 
+import base64
 import io
 import re
 import uuid
@@ -219,14 +220,17 @@ async def test_report_api_and_exports(client: AsyncClient, db: AsyncSession, act
 
 def _pdf_has_cyrillic(pdf: bytes) -> bool:
     """Ищем в ToUnicode-картах шрифта коды кириллицы (U+0410–U+044F)."""
-    chunks = [pdf]
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+    chunks = []
+    for match in re.finditer(rb">>\s*stream\r?\n", pdf):
+        raw = pdf[match.end() : pdf.index(b"endstream", match.end())].rstrip(b"\r\n")
+        if raw.endswith(b"~>"):  # ASCII85 поверх Flate
+            raw = base64.a85decode(raw[:-2])
         try:
-            chunks.append(zlib.decompress(match.group(1)))
+            chunks.append(zlib.decompress(raw))
         except zlib.error:
             continue
     blob = b"".join(chunks)
-    return bool(re.search(rb"<04[1-4][0-9A-Fa-f]>", blob))
+    return b"beginbfchar" in blob and bool(re.search(rb"<04[1-4][0-9A-Fa-f]>", blob))
 
 
 async def test_registry_export_xlsx(

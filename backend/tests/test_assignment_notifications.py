@@ -131,7 +131,6 @@ async def test_contractor_load_counts_assigned_and_in_progress(
 
 
 async def _resident_notes(db: AsyncSession, actors: Actors) -> list[Notification]:
-    db.expire_all()
     return list(
         (
             await db.execute(

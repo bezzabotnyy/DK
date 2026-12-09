@@ -1,0 +1,183 @@
+/**
+ * Сценарий чат-бота (без ИИ): согласие → категория → фото → место → комментарий → сводка → отправка.
+ * Состояние сериализуется в sessionStorage (кроме самих фото — они в IndexedDB), чтобы шаги не терялись при перезагрузке.
+ */
+
+export const MAX_PHOTOS = 5;
+
+export type BotStep =
+  "consent" | "category" | "photo" | "location" | "comment" | "summary" | "sending" | "done";
+
+export interface DraftPhoto {
+  id: string;
+  name: string;
+  size: number;
+}
+
+export interface DraftLocation {
+  lat: number;
+  lon: number;
+  address: string;
+  note: string;
+  source: "gps" | "map" | "search";
+  inCity: boolean;
+  approximate: boolean;
+}
+
+export type GeoState = "idle" | "locating" | "resolved" | "denied";
+
+export interface BotState {
+  step: BotStep;
+  consent: boolean;
+  category: { id: string; name: string } | null;
+  photos: DraftPhoto[];
+  location: DraftLocation | null;
+  geo: GeoState;
+  locationConfirmed: boolean;
+  comment: string | null;
+  commentDone: boolean;
+  result: { number: string; at: string } | null;
+  error: string | null;
+}
+
+export type BotAction =
+  | { type: "init"; hasConsent: boolean }
+  | { type: "consent" }
+  | { type: "category"; id: string; name: string }
+  | { type: "addPhotos"; photos: DraftPhoto[] }
+  | { type: "removePhoto"; id: string }
+  | { type: "locating" }
+  | { type: "located"; location: DraftLocation }
+  | { type: "geoDenied" }
+  | { type: "confirmLocation" }
+  | { type: "setLocation"; location: DraftLocation }
+  | { type: "comment"; text: string }
+  | { type: "skipComment" }
+  | { type: "submit" }
+  | { type: "submitted"; number: string; at?: string }
+  | { type: "failed"; error: string }
+  | { type: "reset"; hasConsent: boolean };
+
+export const initialState = (hasConsent: boolean): BotState => ({
+  step: hasConsent ? "category" : "consent",
+  consent: hasConsent,
+  category: null,
+  photos: [],
+  location: null,
+  geo: "idle",
+  locationConfirmed: false,
+  comment: null,
+  commentDone: false,
+  result: null,
+  error: null,
+});
+
+/** Следующий незаполненный шаг — так правки на любом шаге не ломают порядок сценария. */
+export function nextStep(s: BotState): BotStep {
+  if (s.result) return "done";
+  if (!s.consent) return "consent";
+  if (!s.category) return "category";
+  if (s.photos.length === 0) return "photo";
+  if (!s.location || !s.locationConfirmed) return "location";
+  if (!s.commentDone) return "comment";
+  return "summary";
+}
+
+function advance(s: BotState): BotState {
+  return { ...s, step: nextStep(s) };
+}
+
+export function botReducer(state: BotState, action: BotAction): BotState {
+  switch (action.type) {
+    case "init":
+      return state.step === "consent" && action.hasConsent ? advance({ ...state, consent: true }) : state;
+    case "consent":
+      return advance({ ...state, consent: true });
+    case "category":
+      return advance({ ...state, category: { id: action.id, name: action.name }, error: null });
+    case "addPhotos": {
+      if (state.step === "sending" || state.step === "done") return state;
+      const room = MAX_PHOTOS - state.photos.length;
+      const photos = [...state.photos, ...action.photos.slice(0, Math.max(0, room))];
+      const error = action.photos.length > room ? `Можно приложить не больше ${MAX_PHOTOS} фото` : null;
+      return advance({ ...state, photos, error });
+    }
+    case "removePhoto":
+      return advance({ ...state, photos: state.photos.filter((p) => p.id !== action.id) });
+    case "locating":
+      return { ...state, geo: "locating" };
+    case "located":
+      return { ...state, geo: "resolved", location: action.location, locationConfirmed: false };
+    case "geoDenied":
+      return { ...state, geo: "denied" };
+    case "confirmLocation":
+      return state.location ? advance({ ...state, locationConfirmed: true }) : state;
+    case "setLocation":
+      // Точка, выбранная вручную на карте, считается подтверждённой
+      return advance({ ...state, location: action.location, geo: "resolved", locationConfirmed: true });
+    case "comment": {
+      const text = action.text.trim().slice(0, 1000);
+      return advance({ ...state, comment: text || null, commentDone: true });
+    }
+    case "skipComment":
+      return advance({ ...state, comment: null, commentDone: true });
+    case "submit":
+      if (nextStep(state) !== "summary") return { ...state, error: "Заполните все шаги заявки" };
+      return { ...state, step: "sending", error: null };
+    case "submitted":
+      return {
+        ...state,
+        step: "done",
+        result: { number: action.number, at: action.at ?? new Date().toISOString() },
+        error: null,
+      };
+    case "failed":
+      return { ...state, step: nextStep(state), error: action.error };
+    case "reset":
+      return initialState(action.hasConsent);
+    default:
+      return state;
+  }
+}
+
+/** Можно ли отправлять: категория, ≥1 фото, подтверждённые координаты и согласие. */
+export function canSubmit(s: BotState): boolean {
+  return Boolean(s.consent && s.category && s.photos.length > 0 && s.location && s.locationConfirmed);
+}
+
+const STORAGE_KEY = "dk-bot-draft";
+
+export function saveDraft(state: BotState): void {
+  try {
+    if (state.step === "done" && state.result) {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state }));
+      return;
+    }
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...state, step: state.step === "sending" ? "summary" : state.step }),
+    );
+  } catch {
+    // sessionStorage недоступен (приватный режим) — черновик просто не сохраняется
+  }
+}
+
+export function loadDraft(): BotState | null {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as BotState;
+    if (!parsed || typeof parsed !== "object" || !("step" in parsed)) return null;
+    return { ...parsed, error: null };
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraft(): void {
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ничего
+  }
+}

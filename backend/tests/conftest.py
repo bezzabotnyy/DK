@@ -275,5 +275,5 @@ def create_request(client: AsyncClient, db: AsyncSession, actors: Actors) -> Cre
 
 
 async def get_request_row(session: AsyncSession, number: str) -> Request:
-    session.expire_all()
-    return (await session.execute(select(Request).where(Request.number == number))).scalar_one()
+    query = select(Request).where(Request.number == number).execution_options(populate_existing=True)
+    return (await session.execute(query)).scalar_one()

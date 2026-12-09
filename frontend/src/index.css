@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-[15px] text-ink antialiased;
+  }
+  /* Фокус виден всегда при навигации с клавиатуры (WCAG) */
+  :focus-visible {
+    outline: 2px solid #1f5fd1;
+    outline-offset: 2px;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #1f5fd1;
+    outline-offset: 0;
+  }
+  a {
+    @apply text-primary;
+  }
+  a:hover {
+    @apply text-primary-hover;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Leaflet: маркеры — свои divIcon без стандартного белого квадрата */
+.dk-marker,
+.dk-cluster {
+  background: transparent !important;
+  border: 0 !important;
+}
+.leaflet-container {
+  font-family: inherit;
+}
+.leaflet-control-attribution {
+  font-size: 11px;
+}
