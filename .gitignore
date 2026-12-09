@@ -26,3 +26,6 @@ uploads/
 Thumbs.db
 .idea/
 .vscode/
+
+# Локальные настройки Claude Code (пути к venv на машине разработчика)
+.claude/

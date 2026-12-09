@@ -11,6 +11,7 @@ export default function ReportRoute() {
   if (desktop) {
     return (
       <MapPage
+        title="Сообщить о проблеме"
         panel={
           <div className="absolute inset-y-0 right-0 z-[900] flex w-[420px] max-w-full flex-col border-l border-border bg-bg shadow-pop">
             <BotPanel onClose={() => navigate("/")} />

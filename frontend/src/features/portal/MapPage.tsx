@@ -116,8 +116,8 @@ function MapFallback() {
 }
 
 /** «/» — карта работ по проверенным заявкам. `panel` — правая панель поверх карты (чат-бот на компьютере). */
-export function MapPage({ panel }: { panel?: ReactNode }) {
-  useDocumentTitle("Карта работ");
+export function MapPage({ panel, title = "Карта работ" }: { panel?: ReactNode; title?: string }) {
+  useDocumentTitle(title);
   const mobile = useIsMobile();
   const { data: categories } = useCategories();
   const [disabledCats, setDisabledCats] = useState<Set<string>>(new Set());

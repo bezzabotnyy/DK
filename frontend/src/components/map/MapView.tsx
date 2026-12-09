@@ -141,6 +141,18 @@ function BoundsReporter({ onChange }: { onChange?: (bbox: string, center: [numbe
   return null;
 }
 
+/** Leaflet считает размер карты один раз — пересчитываем при любом изменении контейнера. */
+function AutoResize() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
 export function ZoomControls({ className, onLocate }: { className?: string; onLocate?: () => void }) {
   const map = useMap();
   const btn =
@@ -247,6 +259,7 @@ export default function MapView({
         <TileLayer url={OSM_TILES} attribution={OSM_ATTRIBUTION} maxZoom={19} />
         <MarkersLayer markers={markers} selectedId={selectedId} onSelect={onSelect} cluster={cluster} />
         <FlyTo target={flyTo} />
+        <AutoResize />
         <BoundsReporter onChange={onBoundsChange} />
         {onMapClick && <MapClick onClick={onMapClick} />}
         {controls !== "none" && <MapControls mode={controls} className={controlsClassName} />}

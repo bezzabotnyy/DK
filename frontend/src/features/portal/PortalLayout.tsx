@@ -149,10 +149,18 @@ function MobileBottomNav() {
 export function PortalLayout() {
   const location = useLocation();
   const fullscreen = location.pathname.startsWith("/report") || /^\/cabinet\/.+/.test(location.pathname);
+  // Карта на компьютере занимает ровно экран: список «Работы рядом» прокручивается внутри
+  const mapScreen = location.pathname === "/" || location.pathname.startsWith("/report");
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-bg">
+    <div className={cn("flex flex-col bg-bg", mapScreen ? "min-h-[100dvh] md:h-[100dvh]" : "min-h-[100dvh]")}>
       <DesktopHeader />
-      <main className={cn("flex min-h-0 flex-1 flex-col", !fullscreen && "pb-[72px] md:pb-0")}>
+      <main
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          !fullscreen && "pb-[72px] md:pb-0",
+          mapScreen && "md:overflow-hidden",
+        )}
+      >
         <Outlet />
       </main>
       {!fullscreen && <MobileBottomNav />}
