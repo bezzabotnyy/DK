@@ -45,7 +45,7 @@ services:
       VEHICLES_ENABLED: ${VEHICLES_ENABLED:-false}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      SEED_ON_START: "true"
+      SEED_ON_START: ${SEED_ON_START:-true}
     volumes:
       - uploads:/data/uploads
     depends_on:

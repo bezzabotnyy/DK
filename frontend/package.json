@@ -14,8 +14,8 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\"",
     "gen:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
-    "e2e": "playwright test",
-    "e2e:visual": "playwright test e2e/visual.spec.ts --project=chromium"
+    "e2e": "playwright test --project=chromium --project=firefox",
+    "e2e:visual": "playwright test --project=visual"
   },
   "dependencies": {
     "@fontsource/golos-text": "5.3.1",

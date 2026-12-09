@@ -348,9 +348,15 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
     dispatch({ type: "reset", hasConsent: Boolean(user?.pd_consent_at) });
   };
 
+  const resultNumber = state.result?.number;
   const statusFeed = useMemo(() => {
     const items = (notifications?.items ?? [])
-      .filter((n) => n.kind === "status_changed" && !n.title.startsWith("Заявка принята"))
+      .filter(
+        (n) =>
+          n.kind === "status_changed" &&
+          !n.title.startsWith("Заявка принята") &&
+          n.request_number === resultNumber,
+      )
       .slice()
       .reverse();
     const groups: { label: string; items: Notification[] }[] = [];
@@ -361,7 +367,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
       else groups.push({ label, items: [n] });
     }
     return groups;
-  }, [notifications]);
+  }, [notifications, resultNumber]);
 
   useEffect(() => {
     if (state.step === "done" && notifications?.unread) {

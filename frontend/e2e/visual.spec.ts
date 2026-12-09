@@ -117,7 +117,7 @@ test("07 ChatbotDone — заявка принята и статусы (теле
 test("08 ArmRegistry — реестр заявок", async ({ browser }) => {
   const s = await newSession(browser, DEMO.manager, { viewport: DESKTOP });
   await s.page.goto("/arm/requests");
-  await expect(s.page.getByRole("button", { name: "Проверить" }).first()).toBeVisible();
+  await expect(s.page.getByRole("link", { name: "Проверить" }).first()).toBeVisible();
   await shot(s.page, "08_ArmRegistry");
   await s.context.close();
 });
