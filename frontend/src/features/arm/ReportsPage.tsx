@@ -92,7 +92,7 @@ export default function ReportsPage() {
   const toast = useToast();
   const now = new Date();
   const p = mskParts(now);
-  const prevMonth = MONTHS[(p.m + 10) % 12];
+  const prevMonth = `${MONTHS[(p.m + 10) % 12]} ${p.m === 1 ? p.y - 1 : p.y}`;
   const [preset, setPreset] = useState<Preset>("this_month");
   const [custom, setCustom] = useState(() => periodRange("30d"));
   const [categoryId, setCategoryId] = useState("");
@@ -148,9 +148,9 @@ export default function ReportsPage() {
               <option value="7d">Последние 7 дней</option>
               <option value="30d">Последние 30 дней</option>
               <option value="this_month">
-                {MONTHS[p.m - 1]} {p.y} (этот месяц)
+                {MONTHS[p.m - 1]} {p.y}
               </option>
-              <option value="prev_month">{prevMonth} (прошлый месяц)</option>
+              <option value="prev_month">{prevMonth}</option>
               <option value="custom">Свой интервал</option>
             </Select>
           </Field>

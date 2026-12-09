@@ -32,6 +32,20 @@ class SlidingWindowLimiter:
         if not self.hit(key):
             raise too_many(detail)
 
+    def ensure_not_blocked(self, key: str, detail: str) -> None:
+        """Проверить лимит, не засчитывая попытку (для входа считаются только неудачные)."""
+        if not get_settings().rate_limit_enabled:
+            return
+        now = time.monotonic()
+        bucket = self._hits[key]
+        while bucket and now - bucket[0] > self.window:
+            bucket.popleft()
+        if len(bucket) >= self.limit:
+            raise too_many(detail)
+
+    def record(self, key: str) -> None:
+        self._hits[key].append(time.monotonic())
+
     def reset(self) -> None:
         self._hits.clear()
 

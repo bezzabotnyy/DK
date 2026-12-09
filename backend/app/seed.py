@@ -476,8 +476,8 @@ def random_requests(rng: random.Random, used: set[int], count: int = 40) -> list
                 if roll < 0.8
                 else Status.REJECTED
             )
-        verify = timedelta(minutes=rng.randint(4, 25))
-        assign = timedelta(minutes=rng.randint(3, 18))
+        verify = timedelta(minutes=rng.randint(2, 7))
+        assign = timedelta(minutes=rng.randint(1, 6))
         sla = {c[0]: c[4] for c in CATEGORIES}[category]
         start = timedelta(minutes=rng.randint(30, 8 * 60))
         # Большинство укладывается в норматив, часть — с просрочкой

@@ -112,14 +112,18 @@ async def register(
 async def login(
     body: LoginIn, request: Request, response: Response, session: AsyncSession = Depends(get_session)
 ) -> TokenOut:
-    login_limiter.check(f"{client_ip(request)}|{body.email}", "Слишком много попыток входа. Подождите минуту")
+    # Лимит — 5 неудачных попыток в минуту на пару IP + e-mail; успешные входы не считаются
+    limit_key = f"{client_ip(request)}|{body.email}"
+    login_limiter.ensure_not_blocked(limit_key, "Слишком много попыток входа. Подождите минуту")
     user = (
         await session.execute(select(User).where(func.lower(User.email) == body.email))
     ).scalar_one_or_none()
     if user is None:
         verify_password(body.password, _DUMMY_HASH)  # одинаковое время ответа
+        login_limiter.record(limit_key)
         raise AppError(401, "invalid_credentials", "Неверный e-mail или пароль")
     if not verify_password(body.password, user.password_hash):
+        login_limiter.record(limit_key)
         raise AppError(401, "invalid_credentials", "Неверный e-mail или пароль")
     if not user.is_active:
         raise AppError(403, "user_inactive", "Учётная запись отключена. Обратитесь к администратору")

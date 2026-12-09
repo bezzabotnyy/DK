@@ -214,3 +214,12 @@ async def test_contractors_admin_only_write(client: AsyncClient, actors: Actors)
         f"/api/arm/contractors/{r.json()['id']}", json={"is_active": False}, headers=actors.admin.headers
     )
     assert r2.json()["is_active"] is False
+
+
+async def test_successful_logins_are_not_rate_limited(client: AsyncClient, actors: Actors) -> None:
+    email = actors.manager.user.email
+    codes = [
+        (await client.post("/api/auth/login", json={"email": email, "password": PASSWORD})).status_code
+        for _ in range(8)
+    ]
+    assert codes == [200] * 8
