@@ -1,12 +1,13 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -126,7 +127,33 @@ def create_app() -> FastAPI:
     for module in (auth, public, requests, files, notifications, arm, executor, reports, admin):
         api.include_router(module.router)
     app.include_router(api)
+    if settings.frontend_dist:
+        mount_frontend(app, Path(settings.frontend_dist))
     return app
+
+
+def mount_frontend(app: FastAPI, dist: Path) -> None:
+    """Запуск без Docker: бэкенд сам отдаёт собранный фронтенд (vite build) — всё на одном порту.
+
+    В Docker эту роль играет nginx, и FRONTEND_DIST не задаётся.
+    """
+    root = dist.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        log.warning("FRONTEND_DIST задан, но index.html не найден — фронтенд не подключён")
+        return
+    security = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"}
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise StarletteHTTPException(404)
+        candidate = (root / full_path).resolve()
+        if full_path and root in candidate.parents and candidate.is_file():
+            cache = "public, max-age=31536000, immutable" if full_path.startswith("assets/") else "no-cache"
+            return FileResponse(candidate, headers={**security, "Cache-Control": cache})
+        # Маршруты SPA (/cabinet, /arm/requests/…) — всегда index.html
+        return FileResponse(index, headers={**security, "Cache-Control": "no-cache"})
 
 
 app = create_app()

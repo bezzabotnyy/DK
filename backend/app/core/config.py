@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     vehicles_enabled: bool = False
     rate_limit_enabled: bool = True
     pdf_font_path: str = ""
+    # Запуск без Docker: путь к frontend/dist — бэкенд отдаст сайт сам (в Docker пусто, сайт отдаёт nginx)
+    frontend_dist: str = ""
     log_level: str = "INFO"
 
     @field_validator("cors_origins", mode="before")
