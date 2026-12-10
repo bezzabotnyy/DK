@@ -4,7 +4,7 @@
 
 ## Какие тесты есть
 
-### Бэкенд — pytest на настоящем PostgreSQL (`backend/tests`, 370 тестов)
+### Бэкенд — pytest на настоящем PostgreSQL (`backend/tests`, 372 теста)
 
 | Файл | Что проверяет |
 |---|---|
@@ -47,7 +47,7 @@
 |---|---|---|
 | ruff (lint + format) | `ruff check . && ruff format --check .` | без замечаний |
 | mypy | `mypy app` | без ошибок, 49 файлов |
-| pytest | `pytest -q` | **370 passed** за 118 с |
+| pytest | `pytest -q` | **372 passed** за 101 с |
 | alembic | `alembic check` | модели совпадают с миграцией |
 | ESLint | `npm run lint` | без замечаний |
 | TypeScript | `npm run typecheck` (`tsc --noEmit`, strict) | без ошибок |
