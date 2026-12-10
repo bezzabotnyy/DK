@@ -90,7 +90,9 @@ function advance(s: BotState): BotState {
 export function botReducer(state: BotState, action: BotAction): BotState {
   switch (action.type) {
     case "init":
-      return state.step === "consent" && action.hasConsent ? advance({ ...state, consent: true }) : state;
+      // Согласие — свойство текущего пользователя, а не черновика: синхронизируем в обе стороны
+      if (!action.hasConsent) return state.consent ? restoreDraft(state, false) : state;
+      return state.step === "consent" ? advance({ ...state, consent: true }) : state;
     case "consent":
       return advance({ ...state, consent: true });
     case "category":
@@ -145,39 +147,71 @@ export function canSubmit(s: BotState): boolean {
   return Boolean(s.consent && s.category && s.photos.length > 0 && s.location && s.locationConfirmed);
 }
 
-const STORAGE_KEY = "dk-bot-draft";
+/**
+ * Черновик хранится отдельно для каждого пользователя: `dk-bot-draft:<id пользователя>`.
+ * Без привязки следующий житель в той же вкладке увидел бы чужую заявку (фото, адрес)
+ * и унаследовал бы чужое согласие на обработку ПД.
+ */
+export const DRAFT_KEY_PREFIX = "dk-bot-draft";
 
-export function saveDraft(state: BotState): void {
+export function draftKey(userId: string): string {
+  return `${DRAFT_KEY_PREFIX}:${userId}`;
+}
+
+export function saveDraft(userId: string, state: BotState): void {
   try {
-    if (state.step === "done" && state.result) {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state }));
-      return;
-    }
-    sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...state, step: state.step === "sending" ? "summary" : state.step }),
-    );
+    const step = state.step === "sending" ? "summary" : state.step;
+    sessionStorage.setItem(draftKey(userId), JSON.stringify({ ...state, step }));
   } catch {
     // sessionStorage недоступен (приватный режим) — черновик просто не сохраняется
   }
 }
 
-export function loadDraft(): BotState | null {
+/**
+ * Черновик после перезагрузки. Согласие берётся только у текущего пользователя:
+ * если у него нет pd_consent_at, бот снова начинает с шага согласия.
+ */
+export function restoreDraft(draft: BotState, hasConsent: boolean): BotState {
+  const restored: BotState = { ...draft, error: null };
+  if (!hasConsent) {
+    restored.consent = false;
+    restored.step = restored.result ? "done" : nextStep(restored);
+  }
+  return restored;
+}
+
+export function loadDraft(userId: string, hasConsent: boolean): BotState | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(draftKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as BotState;
     if (!parsed || typeof parsed !== "object" || !("step" in parsed)) return null;
-    return { ...parsed, error: null };
+    return restoreDraft(parsed, hasConsent);
   } catch {
     return null;
   }
 }
 
-export function clearDraft(): void {
+export function clearDraft(userId: string): void {
   try {
-    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(draftKey(userId));
   } catch {
     // ничего
+  }
+}
+
+/** Удалить черновики всех пользователей, кроме keepUserId (null — удалить все, включая старый общий ключ). */
+export function purgeDrafts(keepUserId: string | null): void {
+  try {
+    const keep = keepUserId ? draftKey(keepUserId) : null;
+    const doomed: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key || key === keep) continue;
+      if (key === DRAFT_KEY_PREFIX || key.startsWith(`${DRAFT_KEY_PREFIX}:`)) doomed.push(key);
+    }
+    for (const key of doomed) sessionStorage.removeItem(key);
+  } catch {
+    // sessionStorage недоступен — удалять нечего
   }
 }

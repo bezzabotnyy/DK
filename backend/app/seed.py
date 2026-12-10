@@ -115,10 +115,13 @@ STAFF = [
     ("executor3@dk.local", "Николай Б.", Role.executor, "chisty", "+7 900 111-22-35"),
 ]
 
+# email, имя, телефон, дал ли согласие на обработку ПД
 RESIDENTS = [
-    ("resident@dk.local", "Иван П.", "+7 900 000-00-41"),
-    ("resident2@dk.local", "Мария Л.", "+7 900 000-00-52"),
-    ("resident3@dk.local", "Алексей Р.", None),
+    ("resident@dk.local", "Иван П.", "+7 900 000-00-41", True),
+    ("resident2@dk.local", "Мария Л.", "+7 900 000-00-52", True),
+    ("resident3@dk.local", "Алексей Р.", None, True),
+    # Житель без согласия: на нём видно, что чат-бот начинает с шага согласия (и это проверяет e2e)
+    ("resident4@dk.local", "Елена К.", None, False),
 ]
 
 
@@ -169,12 +172,17 @@ async def _contractors_by_key(session: AsyncSession) -> dict[str, Contractor]:
 
 
 async def seed_users(session: AsyncSession) -> dict[str, User]:
+    """Демо-пользователи. Уже существующих не трогает — так в старую базу можно добавить новых."""
     contractors = await _contractors_by_key(session)
     password = hash_password(DEMO_PASSWORD)
     policy = get_settings().pd_policy_version
     now = now_utc()
+    existing = {u.email: u for u in (await session.execute(select(User))).scalars()}
     users: dict[str, User] = {}
     for email, name, role, contractor_key, phone in STAFF:
+        if email in existing:
+            users[email] = existing[email]
+            continue
         user = User(
             email=email,
             password_hash=password,
@@ -186,15 +194,18 @@ async def seed_users(session: AsyncSession) -> dict[str, User]:
         )
         session.add(user)
         users[email] = user
-    for email, name, phone in RESIDENTS:
+    for email, name, phone, consent in RESIDENTS:
+        if email in existing:
+            users[email] = existing[email]
+            continue
         user = User(
             email=email,
             password_hash=password,
             full_name=name,
             phone=phone,
             role=Role.resident,
-            pd_consent_at=now - timedelta(days=40),
-            pd_policy_version=policy,
+            pd_consent_at=now - timedelta(days=40) if consent else None,
+            pd_policy_version=policy if consent else None,
             created_at=now - timedelta(days=40),
         )
         session.add(user)
@@ -501,7 +512,7 @@ def random_requests(rng: random.Random, used: set[int], count: int = 40) -> list
                 address=f"{street_name}, {rng.randint(1, 160)}",
                 street=street_name,
                 status=status,
-                author=rng.choice([r[0] for r in RESIDENTS[1:]] + ["resident@dk.local"] * 0),
+                author=rng.choice([r[0] for r in RESIDENTS[1:] if r[3]]),
                 created=age,
                 comment=rng.choice(RANDOM_COMMENTS),
                 lat=lat + rng.uniform(-0.0025, 0.0025),
@@ -775,7 +786,10 @@ class DemoBuilder:
 async def seed_demo(session: AsyncSession, now: datetime | None = None) -> None:
     now = now or now_utc()
     if await session.scalar(select(User.id).where(User.email == "resident@dk.local")):
-        print("Демо-данные уже есть — пропускаю")
+        before = await session.scalar(select(func.count()).select_from(User))
+        await seed_users(session)  # добавит демо-пользователей, появившихся в новых версиях
+        added = (await session.scalar(select(func.count()).select_from(User)) or 0) - (before or 0)
+        print("Демо-данные уже есть — пропускаю" + (f" (добавлено пользователей: {added})" if added else ""))
         return
     users = await seed_users(session)
     builder = DemoBuilder(session, users, now)

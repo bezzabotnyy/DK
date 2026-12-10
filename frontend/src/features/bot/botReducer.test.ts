@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   botReducer,
   canSubmit,
+  clearDraft,
+  draftKey,
   initialState,
   loadDraft,
   MAX_PHOTOS,
   nextStep,
+  purgeDrafts,
+  restoreDraft,
   saveDraft,
   type BotState,
   type DraftLocation,
@@ -121,6 +125,20 @@ describe("шаги чат-бота", () => {
   });
 });
 
+const ALICE = "11111111-aaaa-4aaa-8aaa-000000000001";
+const BOB = "22222222-bbbb-4bbb-8bbb-000000000002";
+
+/** Черновик жительницы A, дошедшей до сводки: согласие, категория, фото, место, комментарий. */
+function aliceSummary(): BotState {
+  return run(
+    initialState(true),
+    { type: "category", id: "c1", name: "Яма" },
+    { type: "addPhotos", photos: [photo("a")] },
+    { type: "setLocation", location },
+    { type: "comment", text: "Яма у подъезда" },
+  );
+}
+
 describe("черновик в sessionStorage", () => {
   beforeEach(() => sessionStorage.clear());
 
@@ -130,8 +148,8 @@ describe("черновик в sessionStorage", () => {
       { type: "category", id: "c1", name: "Яма" },
       { type: "addPhotos", photos: [photo("a")] },
     );
-    saveDraft(s);
-    const restored = loadDraft();
+    saveDraft(ALICE, s);
+    const restored = loadDraft(ALICE, true);
     expect(restored?.category).toEqual({ id: "c1", name: "Яма" });
     expect(restored?.photos).toHaveLength(1);
     expect(restored?.step).toBe("location");
@@ -139,7 +157,64 @@ describe("черновик в sessionStorage", () => {
 
   it("незавершённая отправка восстанавливается на шаге сводки", () => {
     const s: BotState = { ...initialState(true), step: "sending" };
-    saveDraft(s);
-    expect(loadDraft()?.step).toBe("summary");
+    saveDraft(ALICE, s);
+    expect(loadDraft(ALICE, true)?.step).toBe("summary");
+  });
+
+  it("черновик привязан к пользователю: другой житель его не видит", () => {
+    saveDraft(ALICE, aliceSummary());
+    expect(sessionStorage.getItem(draftKey(ALICE))).not.toBeNull();
+    expect(loadDraft(BOB, true)).toBeNull();
+    expect(loadDraft(BOB, false)).toBeNull();
+    // Старый общий ключ без id пользователя больше не читается
+    sessionStorage.setItem("dk-bot-draft", JSON.stringify(aliceSummary()));
+    expect(loadDraft(BOB, false)).toBeNull();
+  });
+
+  it("без pd_consent_at у текущего пользователя согласие из черновика сбрасывается", () => {
+    saveDraft(ALICE, aliceSummary());
+    const restored = loadDraft(ALICE, false);
+    expect(restored?.consent).toBe(false);
+    expect(restored?.step).toBe("consent");
+    expect(restored && canSubmit(restored)).toBe(false);
+    // Свои данные черновика сохраняются; после согласия бот продолжает с первого незаполненного шага
+    expect(restored?.photos).toHaveLength(1);
+    expect(run(restored!, { type: "consent" }).step).toBe("summary");
+    // С согласием черновик восстанавливается как был
+    expect(loadDraft(ALICE, true)?.step).toBe("summary");
+  });
+
+  it("restoreDraft и init: согласие — свойство пользователя, а не черновика", () => {
+    const draft = aliceSummary();
+    expect(restoreDraft(draft, false)).toMatchObject({ consent: false, step: "consent" });
+    expect(restoreDraft(draft, true)).toMatchObject({ consent: true, step: "summary" });
+    const synced = botReducer(draft, { type: "init", hasConsent: false });
+    expect(synced).toMatchObject({ consent: false, step: "consent" });
+    // Отправленная заявка остаётся на экране «принята»
+    const done = run(draft, { type: "submit" }, { type: "submitted", number: "2026-0200" });
+    expect(restoreDraft(done, false)).toMatchObject({ consent: false, step: "done" });
+  });
+
+  it("purgeDrafts удаляет черновики других пользователей и старый общий ключ", () => {
+    saveDraft(ALICE, aliceSummary());
+    saveDraft(BOB, initialState(false));
+    sessionStorage.setItem("dk-bot-draft", "{}");
+    sessionStorage.setItem("other-app-key", "keep");
+    purgeDrafts(BOB);
+    expect(sessionStorage.getItem(draftKey(ALICE))).toBeNull();
+    expect(sessionStorage.getItem("dk-bot-draft")).toBeNull();
+    expect(sessionStorage.getItem(draftKey(BOB))).not.toBeNull();
+    expect(sessionStorage.getItem("other-app-key")).toBe("keep");
+    purgeDrafts(null);
+    expect(sessionStorage.getItem(draftKey(BOB))).toBeNull();
+    expect(sessionStorage.getItem("other-app-key")).toBe("keep");
+  });
+
+  it("clearDraft удаляет только черновик своего пользователя", () => {
+    saveDraft(ALICE, aliceSummary());
+    saveDraft(BOB, initialState(true));
+    clearDraft(ALICE);
+    expect(loadDraft(ALICE, true)).toBeNull();
+    expect(loadDraft(BOB, true)).not.toBeNull();
   });
 });

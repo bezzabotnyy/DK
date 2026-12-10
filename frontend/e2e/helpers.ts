@@ -66,6 +66,52 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
 export const BEFORE_PHOTO = path.join(__dirname, "fixtures", "before.jpg");
 export const AFTER_PHOTO = path.join(__dirname, "fixtures", "after.jpg");
 
+/** Регистрация жителя через API: refresh-cookie попадает в контекст, страница подхватит сессию. */
+export async function registerApi(
+  request: APIRequestContext,
+  email: string,
+  fullName: string,
+): Promise<{ id: string; token: string }> {
+  const response = await request.post("/api/auth/register", {
+    data: { email, password: PASSWORD, full_name: fullName, pd_consent: true },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const body = (await response.json()) as { access_token: string; user: { id: string } };
+  return { id: body.user.id, token: body.access_token };
+}
+
+/** id текущего пользователя по access-токену. */
+export async function userId(request: APIRequestContext, token: string): Promise<string> {
+  const response = await request.get("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.ok()).toBeTruthy();
+  return ((await response.json()) as { id: string }).id;
+}
+
+/** Что чат-бот хранит в браузере: ключи черновиков (sessionStorage) и ключи фото (IndexedDB dk-bot). */
+export async function botStorage(page: Page): Promise<{ drafts: string[]; photos: string[] }> {
+  return page.evaluate(async () => {
+    const drafts = Object.keys(sessionStorage).filter((k) => k.startsWith("dk-bot-draft"));
+    const photos = await new Promise<string[]>((resolve) => {
+      const open = indexedDB.open("dk-bot", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("photos");
+      open.onerror = () => resolve([]);
+      open.onsuccess = () => {
+        const db = open.result;
+        const keys = db.transaction("photos", "readonly").objectStore("photos").getAllKeys();
+        keys.onsuccess = () => {
+          db.close();
+          resolve(keys.result.map(String));
+        };
+        keys.onerror = () => {
+          db.close();
+          resolve([]);
+        };
+      };
+    });
+    return { drafts, photos };
+  });
+}
+
 export function uniqueEmail(prefix = "e2e"): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@e2e.local`;
 }

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, onSessionChange, refreshSession, setAccessToken } from "../../api/client";
 import type { Me, TokenOut } from "../../api/types";
+import { purgeBotData } from "../bot/cleanup";
 
 type Status = "loading" | "guest" | "auth";
 
@@ -29,6 +30,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const apply = useCallback((token: TokenOut | null) => {
     if (token) {
+      // Сменился пользователь (или вошли после чужой сессии) — черновики бота других жителей удаляем.
+      // Синхронная часть (sessionStorage) выполняется до перерисовки, фото в IndexedDB — следом.
+      void purgeBotData(token.user.id);
       setAccessToken(token.access_token);
       setUserState(token.user);
       setStatus("auth");
@@ -76,6 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api("/auth/logout", { method: "POST" });
     } finally {
+      // Черновик заявки и фото не должны достаться следующему пользователю этой вкладки
+      await purgeBotData(null);
       queryClient.clear();
       apply(null);
     }

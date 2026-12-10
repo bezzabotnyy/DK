@@ -80,11 +80,21 @@ function UserBubble({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-function PhotoBubble({ id, size, onRemove }: { id: string; size: number; onRemove?: () => void }) {
+function PhotoBubble({
+  userId,
+  id,
+  size,
+  onRemove,
+}: {
+  userId: string;
+  id: string;
+  size: number;
+  onRemove?: () => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let revoked: string | null = null;
-    void getPhoto(id).then((blob) => {
+    void getPhoto(userId, id).then((blob) => {
       if (blob) {
         revoked = URL.createObjectURL(blob);
         setUrl(revoked);
@@ -93,7 +103,7 @@ function PhotoBubble({ id, size, onRemove }: { id: string; size: number; onRemov
     return () => {
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [id]);
+  }, [userId, id]);
   return (
     <div
       className={cn(
@@ -181,7 +191,13 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   useDocumentTitle("Сообщить о проблеме");
   const { user, setUser } = useAuth();
   const hasConsent = Boolean(user?.pd_consent_at);
-  const [state, dispatch] = useReducer(botReducer, hasConsent, (c) => loadDraft() ?? initialState(c));
+  // Черновик и фото привязаны к пользователю: другой житель в этой вкладке их не увидит
+  const userId = user?.id ?? "anonymous";
+  const [state, dispatch] = useReducer(
+    botReducer,
+    hasConsent,
+    (c) => loadDraft(userId, c) ?? initialState(c),
+  );
   const { data: categories } = useCategories();
   const { data: notifications } = useNotifications(state.step === "done");
   const queryClient = useQueryClient();
@@ -193,7 +209,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   const endRef = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
 
-  useEffect(() => saveDraft(state), [state]);
+  useEffect(() => saveDraft(userId, state), [userId, state]);
   useEffect(() => dispatch({ type: "init", hasConsent }), [hasConsent]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -251,7 +267,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
       form.set("location_source", s.location?.source ?? "map");
       form.set("pd_consent", "true");
       for (const p of s.photos) {
-        const blob = await getPhoto(p.id);
+        const blob = await getPhoto(userId, p.id);
         if (!blob) throw new Error("Фото не сохранилось после перезагрузки страницы. Приложите его ещё раз");
         form.append("photos", blob, p.name.replace(/\.[^.]+$/, "") + ".jpg");
       }
@@ -259,7 +275,10 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
     },
     onSuccess: (created, s) => {
       dispatch({ type: "submitted", number: created.number });
-      void deletePhotos(s.photos.map((p) => p.id));
+      void deletePhotos(
+        userId,
+        s.photos.map((p) => p.id),
+      );
       void queryClient.invalidateQueries({ queryKey: ["my"] });
       void queryClient.invalidateQueries({ queryKey: keys.notifications });
     },
@@ -281,7 +300,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
       for (const file of Array.from(files).slice(0, MAX_PHOTOS - state.photos.length || 1)) {
         const blob = await compressImage(file);
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        await putPhoto(id, blob);
+        await putPhoto(userId, id, blob);
         added.push({ id, name: file.name || "photo.jpg", size: blob.size });
       }
       dispatch({ type: "addPhotos", photos: added });
@@ -342,8 +361,11 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   };
 
   const reset = () => {
-    void deletePhotos(state.photos.map((p) => p.id));
-    clearDraft();
+    void deletePhotos(
+      userId,
+      state.photos.map((p) => p.id),
+    );
+    clearDraft(userId);
     setExtra([]);
     dispatch({ type: "reset", hasConsent: Boolean(user?.pd_consent_at) });
   };
@@ -468,6 +490,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
             {s.photos.map((p) => (
               <PhotoBubble
                 key={p.id}
+                userId={userId}
                 id={p.id}
                 size={p.size}
                 onRemove={editable ? () => dispatch({ type: "removePhoto", id: p.id }) : undefined}

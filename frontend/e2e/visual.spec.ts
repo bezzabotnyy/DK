@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { DEMO, loginApi, newSession } from "./helpers";
+import { DEMO, loginApi, newSession, userId } from "./helpers";
 
 /**
  * Скриншоты всех 11 экранов на ширинах макетов (с демо-данными) → docs/screenshots/.
@@ -90,10 +90,12 @@ test("05 MobileRequest — карточка заявки (телефон)", asyn
 
 test("06 Chatbot — новая заявка (телефон)", async ({ browser }) => {
   const s = await newSession(browser, DEMO.resident, { viewport: PHONE });
-  await s.page.addInitScript(
-    (draft) => sessionStorage.setItem("dk-bot-draft", JSON.stringify(draft)),
+  // Черновик бота хранится под id пользователя
+  const id = await userId(s.context.request, s.token!);
+  await s.page.addInitScript(([key, draft]) => sessionStorage.setItem(key as string, JSON.stringify(draft)), [
+    `dk-bot-draft:${id}`,
     botDraft("location"),
-  );
+  ] as const);
   await s.page.goto("/report");
   await expect(s.page.getByText("Место определено по геопозиции:")).toBeVisible();
   await s.page.getByText("Место определено по геопозиции:").scrollIntoViewIfNeeded();
@@ -103,10 +105,12 @@ test("06 Chatbot — новая заявка (телефон)", async ({ browser
 
 test("07 ChatbotDone — заявка принята и статусы (телефон)", async ({ browser }) => {
   const s = await newSession(browser, DEMO.resident, { viewport: PHONE });
-  await s.page.addInitScript(
-    (draft) => sessionStorage.setItem("dk-bot-draft", JSON.stringify(draft)),
+  // Черновик бота хранится под id пользователя
+  const id = await userId(s.context.request, s.token!);
+  await s.page.addInitScript(([key, draft]) => sessionStorage.setItem(key as string, JSON.stringify(draft)), [
+    `dk-bot-draft:${id}`,
     botDraft("done", "2026-0147"),
-  );
+  ] as const);
   await s.page.goto("/report");
   await expect(s.page.getByText("Заявка принята")).toBeVisible();
   await s.page.getByText("Заявка принята").scrollIntoViewIfNeeded();

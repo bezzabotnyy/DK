@@ -213,6 +213,12 @@ async def test_seed_demo_matches_mockups(db: AsyncSession) -> None:
     ivan = (await db.execute(select(User).where(User.email == "resident@dk.local"))).scalar_one()
     own = {n[-4:] for n, r in rows.items() if r.author_id == ivan.id}
     assert own == {"0147", "0151", "0122", "0098", "0071"}
+    # Демо-житель без согласия на ПД — для шага согласия в чат-боте; заявок у него нет
+    elena = (await db.execute(select(User).where(User.email == "resident4@dk.local"))).scalar_one()
+    assert elena.pd_consent_at is None and elena.pd_policy_version is None
+    assert not any(r.author_id == elena.id for r in rows.values())
     # Повторный запуск ничего не дублирует
+    users_before = await db.scalar(select(func.count()).select_from(User))
     await seed_demo(db)
     assert await db.scalar(select(func.count()).select_from(Request)) == 51
+    assert await db.scalar(select(func.count()).select_from(User)) == users_before
