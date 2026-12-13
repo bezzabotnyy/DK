@@ -1,5 +1,6 @@
 """Заявки жителя: создание (из чат-бота), список и карточка «Мои заявки»."""
 
+import asyncio
 import uuid
 from typing import Literal
 
@@ -48,9 +49,10 @@ async def create_request(
     address: str = Form(..., min_length=1, max_length=300),
     location_source: LocationSource = Form(...),
     pd_consent: bool = Form(...),
+    submission_id: str | None = Form(default=None, min_length=1, max_length=100),
     address_note: str | None = Form(default=None, max_length=300),
     comment: str | None = Form(default=None, max_length=1000),
-    photos: list[UploadFile] = File(..., description="1–5 фото: JPEG, PNG или WebP, до 10 МБ"),
+    photos: list[UploadFile] = File(default=[], description="1–5 фото: JPEG, PNG или WebP, до 10 МБ"),
     user: User = Depends(require_resident),
     session: AsyncSession = Depends(get_session),
 ) -> CreatedOut:
@@ -62,7 +64,9 @@ async def create_request(
         raise AppError(422, "photo_required", "Без фото заявку принять нельзя")
     if len(photos) > MAX_PHOTOS_PER_REQUEST:
         raise AppError(422, "too_many_photos", "Можно приложить не больше 5 фото")
-    processed = [process_image(await read_upload(p)) for p in photos]
+    # Сжатие фото — CPU-работа: в отдельном потоке, чтобы не останавливать event loop
+    # (иначе на время загрузки перестаёт отвечать и поллинг АРМ).
+    processed = [await asyncio.to_thread(process_image, await read_upload(p)) for p in photos]
     request = await request_flow.create_request(
         session,
         user,
@@ -75,12 +79,15 @@ async def create_request(
             comment=comment,
             location_source=location_source.value,
             pd_consent=pd_consent,
+            submission_id=submission_id,
         ),
         processed,
     )
     number = request.number
+    status = request.status
     await commit(session)
-    return CreatedOut(number=number, status=Status.NEW)  # type: ignore[arg-type]
+    # Повторная доставка того же черновика возвращает реальный статус: заявку могли уже проверить
+    return CreatedOut(number=number, status=status)  # type: ignore[arg-type]
 
 
 @router.get("/my", response_model=MyRequestsOut, summary="Мои заявки")

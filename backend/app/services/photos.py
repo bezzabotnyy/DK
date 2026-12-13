@@ -17,8 +17,10 @@ THUMB_SIDE = 480
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_PHOTOS_PER_REQUEST = 5
 
-# Защита от «декомпрессионных бомб»: 40 Мп с запасом покрывает любые камеры телефонов
-Image.MAX_IMAGE_PIXELS = 40_000_000
+# Защита от «декомпрессионных бомб»: 40 Мп с запасом покрывает любые камеры телефонов.
+# Сам PIL на 40–80 Мп выдаёт только предупреждение, поэтому проверяем размеры явно.
+MAX_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
 
 @dataclass
@@ -42,6 +44,9 @@ def process_image(raw: bytes) -> ProcessedImage:
     try:
         with Image.open(io.BytesIO(raw)) as probe:
             fmt = probe.format
+            # Проверяем до load(): иначе гигабайты пикселей успеют развернуться в памяти
+            if (probe.width or 0) * (probe.height or 0) > MAX_PIXELS:
+                raise _invalid("Слишком большое фото: больше 40 Мп", "unsupported_image")
             probe.verify()
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise _invalid("Файл не похож на фото. Подходят JPEG, PNG и WebP", "unsupported_image") from exc

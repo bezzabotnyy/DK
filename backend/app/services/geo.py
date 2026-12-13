@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models import Street
-from app.services.assignment import haversine_m, match_street_by_name, street_core
+from app.services.assignment import match_street_by_name, nearest_street, street_core
 from app.services.settings_store import load_settings
 
 log = logging.getLogger("app.geo")
@@ -161,7 +161,8 @@ async def reverse(session: AsyncSession, lat: float, lon: float) -> GeoResult:
 
 
 def _offline_reverse(streets: list[Street], lat: float, lon: float) -> GeoResult:
-    if not streets:
+    nearest = nearest_street(streets, lat, lon)
+    if nearest is None:
         return GeoResult(
             label=f"{lat:.5f}, {lon:.5f}",
             lat=lat,
@@ -171,7 +172,7 @@ def _offline_reverse(streets: list[Street], lat: float, lon: float) -> GeoResult
             source="offline",
             approximate=True,
         )
-    nearest = min(streets, key=lambda s: haversine_m(lat, lon, s.lat, s.lon))
+
     return GeoResult(
         label=nearest.name,
         lat=lat,

@@ -61,7 +61,8 @@ export default function LoginPage() {
     setError(null);
     try {
       const me = await login(values.email, values.password);
-      navigate(me.must_change_password ? "/change-password" : (next ?? homeFor(me)), { replace: true });
+      const destination = next ?? homeFor(me);
+      navigate(me.must_change_password ? "/change-password?next=" + encodeURIComponent(destination) : destination, { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось войти");
     }

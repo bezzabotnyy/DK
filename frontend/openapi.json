@@ -7384,6 +7384,19 @@
             "type": "boolean",
             "title": "Pd Consent"
           },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Id"
+          },
           "address_note": {
             "anyOf": [
               {
@@ -7416,7 +7429,8 @@
             },
             "type": "array",
             "title": "Photos",
-            "description": "1–5 фото: JPEG, PNG или WebP, до 10 МБ"
+            "description": "1–5 фото: JPEG, PNG или WebP, до 10 МБ",
+            "default": []
           }
         },
         "type": "object",
@@ -7426,8 +7440,7 @@
           "lon",
           "address",
           "location_source",
-          "pd_consent",
-          "photos"
+          "pd_consent"
         ],
         "title": "Body_create_request_api_requests_post"
       },

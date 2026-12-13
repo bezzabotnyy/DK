@@ -36,6 +36,20 @@ function UserModal({ user, onClose }: { user: AdminUser | null; onClose: () => v
   const [contractorId, setContractorId] = useState(user?.contractor?.id ?? "");
   const [password, setPassword] = useState(user ? "" : randomPassword());
   const isResident = user?.role === "resident";
+  // Отключённую организацию сотрудника нельзя скрывать: иначе селект выглядит пустым,
+  // а сохранение любого поля падает с «организация не найдена или неактивна».
+  const contractorOptions: { id: string; name: string; active: boolean }[] = (contractors?.items ?? [])
+    .filter((c) => c.is_active)
+    .map((c) => ({ id: c.id, name: c.name, active: true }));
+  const currentContractor = user?.contractor ?? null;
+  if (currentContractor && !contractorOptions.some((o) => o.id === currentContractor.id)) {
+    contractorOptions.push({
+      id: currentContractor.id,
+      name: `${currentContractor.name} · отключена`,
+      active: false,
+    });
+  }
+  const contractorInactive = contractorOptions.some((o) => o.id === contractorId && !o.active);
 
   const save = useMutation({
     mutationFn: () =>
@@ -121,16 +135,17 @@ function UserModal({ user, onClose }: { user: AdminUser | null; onClose: () => v
           </Field>
         )}
         {role === "executor" && !isResident && (
-          <Field label="Организация">
+          <Field
+            label="Организация"
+            hint={contractorInactive ? "Организация отключена — выберите другую, иначе сохранить не получится" : undefined}
+          >
             <Select value={contractorId} onChange={(e) => setContractorId(e.target.value)}>
               <option value="">Выберите организацию</option>
-              {(contractors?.items ?? [])
-                .filter((c) => c.is_active)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+              {contractorOptions.map((c) => (
+                <option key={c.id} value={c.id} disabled={!c.active}>
+                  {c.name}
+                </option>
+              ))}
             </Select>
           </Field>
         )}
@@ -213,8 +228,7 @@ export default function UsersPage() {
         </Card>
       ) : (
         <div className="overflow-x-auto rounded-card border border-border bg-surface">
-          <table className="w-full min-w-[860px] text-left text-[15px]">
-            <thead>
+          <table className="w-full min-w-[860px] text-left text-[15px]">            <thead>
               <tr className="border-b border-border text-[12px] font-semibold text-muted">
                 <th className="px-4 py-3">Имя</th>
                 <th className="px-4 py-3">E-mail</th>
@@ -264,6 +278,11 @@ export default function UsersPage() {
               ))}
             </tbody>
           </table>
+          {data && data.total > data.items.length && (
+            <div className="border-t border-border px-4 py-3 text-[13px] text-muted">
+              Показаны первые {data.items.length} из {data.total}. Уточните поиск или роль.
+            </div>
+          )}
         </div>
       )}
       {editing && <UserModal user={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}

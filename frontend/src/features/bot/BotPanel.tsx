@@ -21,7 +21,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { api, ApiRequestError } from "../../api/client";
 import { keys, useCategories, useNotifications } from "../../api/hooks";
@@ -93,15 +93,17 @@ function PhotoBubble({
 }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    let revoked: string | null = null;
+    let cancelled = false;
+    let created: string | null = null;
     void getPhoto(userId, id).then((blob) => {
-      if (blob) {
-        revoked = URL.createObjectURL(blob);
-        setUrl(revoked);
-      }
+      if (!blob || cancelled) return;
+      created = URL.createObjectURL(blob);
+      setUrl(created);
     });
     return () => {
-      if (revoked) URL.revokeObjectURL(revoked);
+      // Фото пришло уже после размонтирования — адрес иначе останется в памяти навсегда
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
     };
   }, [userId, id]);
   return (
@@ -190,6 +192,7 @@ interface ChatEntry {
 export function BotPanel({ onClose }: { onClose: () => void }) {
   useDocumentTitle("Сообщить о проблеме");
   const { user, setUser } = useAuth();
+  const navigate = useNavigate();
   const hasConsent = Boolean(user?.pd_consent_at);
   // Черновик и фото привязаны к пользователю: другой житель в этой вкладке их не увидит
   const userId = user?.id ?? "anonymous";
@@ -208,8 +211,12 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
+  const draftRevision = useRef(0);
 
-  useEffect(() => saveDraft(userId, state), [userId, state]);
+  useEffect(() => {
+    if (state.step === "consent" || (state.step === "category" && !state.category)) clearDraft(userId);
+    else saveDraft(userId, state);
+  }, [userId, state]);
   useEffect(() => dispatch({ type: "init", hasConsent }), [hasConsent]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -222,6 +229,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
       dispatch({ type: "geoDenied" });
       return;
     }
+    const revision = draftRevision.current;
     dispatch({ type: "locating" });
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
@@ -229,6 +237,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
         const geo = await api<GeoResult>("/geo/reverse", {
           query: { lat: lat.toFixed(6), lon: lon.toFixed(6) },
         }).catch(() => null);
+        if (revision !== draftRevision.current) return;
         dispatch({
           type: "located",
           location: {
@@ -242,7 +251,9 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
           },
         });
       },
-      () => dispatch({ type: "geoDenied" }),
+      () => {
+        if (revision === draftRevision.current) dispatch({ type: "geoDenied" });
+      },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
     );
   }, [state.step, state.geo]);
@@ -258,6 +269,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   const submit = useMutation({
     mutationFn: async (s: BotState) => {
       const form = new FormData();
+      if (s.submissionId) form.set("submission_id", s.submissionId);
       form.set("category_id", s.category?.id ?? "");
       form.set("lat", String(s.location?.lat));
       form.set("lon", String(s.location?.lon));
@@ -293,18 +305,20 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   });
 
   const addFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+    if (!files?.length || photoBusy || state.photos.length >= MAX_PHOTOS) return;
     setPhotoBusy(true);
+    const added: BotState["photos"] = [];
     try {
-      const added = [];
-      for (const file of Array.from(files).slice(0, MAX_PHOTOS - state.photos.length || 1)) {
+      for (const file of Array.from(files).slice(0, MAX_PHOTOS - state.photos.length)) {
         const blob = await compressImage(file);
-        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const words = crypto.getRandomValues(new Uint32Array(4));
+        const id = Array.from(words, (n) => n.toString(16).padStart(8, "0")).join("");
         await putPhoto(userId, id, blob);
         added.push({ id, name: file.name || "photo.jpg", size: blob.size });
       }
       dispatch({ type: "addPhotos", photos: added });
     } catch (e) {
+      await deletePhotos(userId, added.map((photo) => photo.id));
       dispatch({ type: "failed", error: e instanceof Error ? e.message : "Не удалось прочитать фото" });
     } finally {
       setPhotoBusy(false);
@@ -317,9 +331,11 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   const lookup = async (number: string) => {
+    const revision = draftRevision.current;
     pushEntry("user", number);
     try {
       const s = await api<PublicStatus>(`/public/requests/${encodeURIComponent(number)}/status`);
+      if (revision !== draftRevision.current) return;
       pushEntry(
         "bot",
         <div className="flex flex-col gap-1.5">
@@ -336,7 +352,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
         </div>,
       );
     } catch (e) {
-      pushEntry("bot", e instanceof Error ? e.message : "Не удалось узнать статус");
+      if (revision === draftRevision.current) pushEntry("bot", e instanceof Error ? e.message : "Не удалось узнать статус");
     }
   };
 
@@ -361,6 +377,9 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
   };
 
   const reset = () => {
+    ++draftRevision.current;
+    setText("");
+    setPicking(false);
     void deletePhotos(
       userId,
       state.photos.map((p) => p.id),
@@ -423,6 +442,20 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
           <span className="text-[17px] font-bold text-ink">Дорожный Контроль</span>
           <span className="text-[12px] font-medium text-success">приём заявок круглосуточно</span>
         </div>
+        {editable && (
+          <button type="button" className="ml-auto text-sm font-semibold text-primary"
+            disabled={photoBusy || consent.isPending || submit.isPending}
+            onClick={() => {
+              const prompt = s.submissionAttempted
+                ? "Ответ отправки мог потеряться. Проверьте личный кабинет. Очистить только черновик? Сохранённая заявка останется."
+                : "Отменить создание заявки и удалить данные черновика?";
+              if ((s.category || text || s.submissionAttempted) && !window.confirm(prompt)) return;
+              reset();
+              navigate("/", { replace: true });
+            }}>
+            {s.submissionAttempted ? "Очистить черновик" : "Отменить создание заявки"}
+          </button>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3" aria-live="polite">
@@ -493,7 +526,10 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
                 userId={userId}
                 id={p.id}
                 size={p.size}
-                onRemove={editable ? () => dispatch({ type: "removePhoto", id: p.id }) : undefined}
+                onRemove={editable && !photoBusy ? () => {
+                  dispatch({ type: "removePhoto", id: p.id });
+                  void deletePhotos(userId, [p.id]);
+                } : undefined}
               />
             ))}
             {editable && s.photos.length > 0 && s.photos.length < MAX_PHOTOS && (
@@ -540,6 +576,7 @@ export function BotPanel({ onClose }: { onClose: () => void }) {
               size="lg"
               className="self-stretch"
               loading={submit.isPending}
+              disabled={photoBusy}
               onClick={() => {
                 dispatch({ type: "submit" });
                 submit.mutate(s);
@@ -727,6 +764,7 @@ function LocationMessage({
           <MiniMap lat={loc.lat} lon={loc.lon} className="mt-2.5 h-[120px] rounded-[10px]" />
         </Suspense>
         <p className="mt-2.5 font-bold">{loc.address}</p>
+        {loc.approximate && <p>Адрес приблизительный. Подтвердите улицу или уточните адрес на карте.</p>}
         {loc.note && <p className="text-[14px] text-ink-2">{loc.note}</p>}
         {!loc.inCity && (
           <p className="mt-2 flex items-start gap-1.5 text-[13px] text-danger">

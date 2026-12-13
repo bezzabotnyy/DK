@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Camera, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { api } from "../../api/client";
 import { keys, useExecutorRequest, useExecutorRequests } from "../../api/hooks";
@@ -151,18 +151,11 @@ function RequestCard({ item }: { item: ExecutorItem }) {
   const mobile = useIsMobile();
   const action = useExecutorAction(item.number);
   const [declining, setDeclining] = useState(false);
-  const queryClient = useQueryClient();
   const before = item.photos_before[0];
   const hasAfter = item.photos_after.length > 0;
 
-  // Карточка показана исполнителю — отмечаем «открыта» (GET ставит executor_seen_at)
-  useEffect(() => {
-    if (item.status === "ASSIGNED" && !item.executor_seen_at) {
-      void api(`/executor/requests/${item.number}`).then(() =>
-        queryClient.invalidateQueries({ queryKey: ["executor", "list"] }),
-      );
-    }
-  }, [item.number, item.status, item.executor_seen_at, queryClient]);
+  // Отметку «исполнитель открыл заявку» ставит только GET карточки (маршрут /executor/:number).
+  // Раньше она ставилась и при показе списка — все назначенные заявки становились «открытыми».
 
   const since =
     item.status === "IN_PROGRESS"
@@ -299,18 +292,26 @@ function Header() {
 }
 
 function SingleRequest({ number }: { number: string }) {
-  const { data, error, isLoading, refetch } = useExecutorRequest(number);
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const { data, error, isFetchedAfterMount, refetch } = useExecutorRequest(number);
+  // Заявку открыли — сервер уже отметил это в GET, обновляем списки и счётчики
+  const seenAt = data?.executor_seen_at;
+  useEffect(() => {
+    if (!seenAt) return;
+    void queryClient.invalidateQueries({ queryKey: ["executor", "list"] });
+  }, [seenAt, queryClient]);
   return (
     <div className="flex flex-col gap-3">
       <Link
-        to="/executor"
+        to={{ pathname: "/executor", search: location.search }}
         className="inline-flex items-center gap-1.5 self-start text-[15px] font-semibold no-underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden /> Все заявки
       </Link>
-      {isLoading && <SkeletonList rows={2} />}
+      {!isFetchedAfterMount && <SkeletonList rows={2} />}
       {error && <ErrorState error={error} onRetry={() => void refetch()} />}
-      {data && <RequestCard item={data} />}
+      {isFetchedAfterMount && !error && data && <RequestCard item={data} />}
     </div>
   );
 }
@@ -318,7 +319,12 @@ function SingleRequest({ number }: { number: string }) {
 export default function ExecutorPage() {
   const { number } = useParams();
   useDocumentTitle(number ? `Заявка № ${number}` : "АРМ исполнителя");
-  const [tab, setTab] = useState<Tab>("assigned");
+  // Вкладка живёт в URL: после открытия карточки «Все заявки» возвращает на ту же вкладку
+  const [params, setParams] = useSearchParams();
+  const rawTab = params.get("tab");
+  const tab: Tab = rawTab === "in_progress" || rawTab === "done" ? rawTab : "assigned";
+  const setTab = (next: Tab) =>
+    setParams(next === "assigned" ? {} : { tab: next }, { replace: true });
   const { data, error, isLoading, refetch } = useExecutorRequests(tab);
   const counts = data?.counts;
   const empty: Record<Tab, string> = {

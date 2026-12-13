@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, MapPin, Search } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { api } from "../../api/client";
 import type { GeoResult, GeoSearch } from "../../api/types";
@@ -35,6 +35,8 @@ export function AddressSearch({
     staleTime: 600_000,
   });
   const items = debounced.length >= 3 ? (data?.items ?? []) : [];
+  // Новый список короче прежнего — подсветка не должна съезжать за его границу
+  useEffect(() => setActive(0), [debounced, items.length]);
 
   const pick = (item: GeoResult) => {
     setQuery(item.label);

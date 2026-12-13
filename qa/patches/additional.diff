@@ -1,0 +1,477 @@
+--- a/backend/app/services/assignment.py
++++ b/backend/app/services/assignment.py
+@@ -104,9 +104,9 @@
+     return best[1] if best else None
+ 
+ 
+-async def detect_street(session: AsyncSession, road: str | None, lat: float, lon: float) -> Street | None:
++async def detect_street(session: AsyncSession, road: str | None) -> Street | None:
+     streets = (await session.execute(select(Street))).scalars().all()
+-    return match_street_by_name(streets, road) or nearest_street(streets, lat, lon)
++    return match_street_by_name(streets, road)
+ 
+ 
+ async def find_assignment(
+--- a/backend/app/services/geo.py
++++ b/backend/app/services/geo.py
+@@ -14,7 +14,7 @@
+ 
+ from app.core.config import get_settings
+ from app.models import Street
+-from app.services.assignment import haversine_m, match_street_by_name, street_core
++from app.services.assignment import match_street_by_name, nearest_street, street_core
+ from app.services.settings_store import load_settings
+ 
+ log = logging.getLogger("app.geo")
+@@ -161,7 +161,8 @@
+ 
+ 
+ def _offline_reverse(streets: list[Street], lat: float, lon: float) -> GeoResult:
+-    if not streets:
++    nearest = nearest_street(streets, lat, lon)
++    if nearest is None:
+         return GeoResult(
+             label=f"{lat:.5f}, {lon:.5f}",
+             lat=lat,
+@@ -171,7 +172,7 @@
+             source="offline",
+             approximate=True,
+         )
+-    nearest = min(streets, key=lambda s: haversine_m(lat, lon, s.lat, s.lon))
++
+     return GeoResult(
+         label=nearest.name,
+         lat=lat,
+--- a/backend/app/services/request_flow.py
++++ b/backend/app/services/request_flow.py
+@@ -238,9 +238,7 @@
+         )
+ 
+     number = await next_number(session, to_msk(now).year)
+-    street = await assignment.detect_street(
+-        session, assignment.road_from_address(data.address), data.lat, data.lon
+-    )
++    street = await assignment.detect_street(session, assignment.road_from_address(data.address))
+ 
+     request = Request(
+         id=request_id,
+--- a/backend/tests/test_arm_geo_seed.py
++++ b/backend/tests/test_arm_geo_seed.py
+@@ -163,6 +163,24 @@
+     assert items[0]["label"] == "ул. Никитская, 66" and items[0]["source"] == "offline"
+     r = await client.get("/api/geo/search", params={"q": "проспект Мира"})
+     assert r.json()["items"][0]["label"] == "проспект Мира"
++
++
++async def test_reverse_offline_reference_points_and_far_location(
++    client: AsyncClient, db: AsyncSession
++) -> None:
++    from app.seed import STREETS
++
++    names = {"ул. Свердлова", "ул. Горная", "ул. Советская", "ул. Никитская", "ул. Ленина"}
++    for name, _, lat, lon in STREETS:
++        if name in names:
++            response = await client.get("/api/geo/reverse", params={"lat": lat, "lon": lon})
++            data = response.json()
++            assert data["approximate"] and data["road"] == name
++            assert (data["lat"], data["lon"]) == (lat, lon)
++            names.remove(name)
++    assert not names
++    far = await client.get("/api/geo/reverse", params={"lat": 0, "lon": 0})
++    assert far.json()["road"] is None and far.json()["approximate"]
+ 
+ 
+ async def test_geo_search_nominatim_viewbox(
+--- a/backend/tests/test_assignment_notifications.py
++++ b/backend/tests/test_assignment_notifications.py
+@@ -62,14 +62,23 @@
+     assert detail["contractor"] is None
+ 
+ 
+-async def test_street_found_by_nearest_centroid(db: AsyncSession, actors: Actors, create_request) -> None:
++async def test_unmatched_address_is_not_assigned_by_centroid(
++    client: AsyncClient, db: AsyncSession, actors: Actors, create_request
++) -> None:
+     gornaya = await street(db, "ул. Горная")
+     # Адрес без известной улицы, но точка в 100 м от центроида ул. Горной
+     number = (await create_request(address="двор за магазином", lat=gornaya.lat + 0.0009, lon=gornaya.lon))[
+         "number"
+     ]
+     row = await get_request_row(db, number)
+-    assert row.street_id == gornaya.id
++    assert row.street_id is None and row.suggested_contractor_id is None
++    lenina = await street(db, "ул. Ленина")
++    for address in ("неизвестный двор", "ул. Горная"):
++        number = (await create_request(address=address, lat=lenina.lat, lon=lenina.lon))["number"]
++        response = await client.post(f"/api/arm/requests/{number}/verify", headers=actors.manager.headers)
++        assert response.status_code == 200 and response.json()["contractor"] is None
++        row = await get_request_row(db, number)
++        assert row.street_id == (gornaya.id if address == gornaya.name else None)
+     # Дальше 300 м — улица не определяется
+     number = (await create_request(address="пустырь", lat=gornaya.lat + 0.01, lon=gornaya.lon + 0.03))[
+         "number"
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -45,7 +45,7 @@
+     return <Navigate to={`/login?next=${next}`} replace />;
+   }
+   if (user.must_change_password && location.pathname !== "/change-password") {
+-    return <Navigate to="/change-password" replace />;
++    return <Navigate to={`/change-password?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+   }
+   if (!roles.includes(user.role)) return <Navigate to={homeFor(user)} replace state={{ denied: true }} />;
+   return <>{children}</>;
+--- a/frontend/src/api/hooks.ts
++++ b/frontend/src/api/hooks.ts
+@@ -171,6 +171,7 @@
+ export const useExecutorRequest = (number: string | undefined) =>
+   useQuery({
+     queryKey: keys.executorOne(number ?? ""),
++    refetchOnMount: "always",
+     queryFn: () => api<ExecutorItem>(`/executor/requests/${number}`),
+     enabled: Boolean(number),
+   });
+--- a/frontend/src/components/map/LocationPicker.tsx
++++ b/frontend/src/components/map/LocationPicker.tsx
+@@ -73,19 +73,25 @@
+   );
+   const [source, setSource] = useState<PickedLocation["source"]>(initial?.source ?? "map");
+   const [note, setNote] = useState(initial?.note ?? "");
+-  const [loading, setLoading] = useState(false);
++  const [loading, setLoading] = useState(!initial);
++  const [manualAddress, setManualAddress] = useState<string | null>(null);
++  const revision = useRef(0);
+   const [flyToken, setFlyToken] = useState(0);
+   const markerRef = useRef<L.Marker>(null);
+   const bounds = useMemo(() => L.latLngBounds(KOSTROMA_BOUNDS), []);
+ 
+   const resolve = useCallback(async (lat: number, lon: number) => {
++    const ticket = ++revision.current;
+     setLoading(true);
++    setGeo(null);
++    setManualAddress(null);
+     try {
+-      setGeo(await api<GeoResult>("/geo/reverse", { query: { lat: lat.toFixed(6), lon: lon.toFixed(6) } }));
++      const result = await api<GeoResult>("/geo/reverse", { query: { lat: lat.toFixed(6), lon: lon.toFixed(6) } });
++      if (ticket === revision.current) setGeo(result);
+     } catch {
+-      setGeo(null);
++      // При недоступном геокодере адрес можно ввести вручную.
+     } finally {
+-      setLoading(false);
++      if (ticket === revision.current) setLoading(false);
+     }
+   }, []);
+ 
+@@ -126,6 +132,9 @@
+           label="Найти адрес"
+           placeholder="Найти адрес: улица, дом"
+           onPick={(item) => {
++            ++revision.current;
++            setLoading(false);
++            setManualAddress(null);
+             setPoint({ lat: item.lat, lon: item.lon });
+             setGeo(item);
+             setSource("search");
+@@ -171,8 +180,11 @@
+       <div className="flex flex-col gap-3 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+         <div className="flex items-start gap-2 text-[15px] font-semibold text-ink" aria-live="polite">
+           {loading ? <Loader2 className="mt-1 h-4 w-4 animate-spin text-muted" aria-hidden /> : null}
+-          <span>{address}</span>
++          <span>{loading ? "Определяем адрес…" : geo?.approximate || !geo ? "Адрес приблизительный. Проверьте улицу или введите адрес вручную." : "Проверьте адрес выбранной точки"}</span>
+         </div>
++        <label>Адрес выбранной точки
++          <Input maxLength={300} disabled={loading} value={manualAddress ?? address} onChange={(e) => setManualAddress(e.target.value)} />
++        </label>
+         {geo && !geo.in_city && (
+           <div className="flex items-start gap-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger">
+             <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+@@ -191,12 +203,12 @@
+         <Button
+           size="lg"
+           block
+-          disabled={loading}
++          disabled={loading || !(manualAddress ?? address).trim()}
+           onClick={() =>
+             onDone({
+               lat: point.lat,
+               lon: point.lon,
+-              address,
++              address: (manualAddress ?? address).trim(),
+               note: note.trim(),
+               source,
+               inCity: geo?.in_city ?? true,
+--- a/frontend/src/components/ui/Modal.tsx
++++ b/frontend/src/components/ui/Modal.tsx
+@@ -20,12 +20,12 @@
+   useEffect(() => {
+     const previous = document.activeElement as HTMLElement | null;
+     ref.current?.querySelector<HTMLElement>("button, input, select, textarea, [tabindex]")?.focus();
++    return () => previous?.focus();
++  }, []);
++  useEffect(() => {
+     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+     window.addEventListener("keydown", onKey);
+-    return () => {
+-      window.removeEventListener("keydown", onKey);
+-      previous?.focus();
+-    };
++    return () => window.removeEventListener("keydown", onKey);
+   }, [onClose]);
+   return (
+     <div
+--- a/frontend/src/features/auth/ChangePasswordPage.tsx
++++ b/frontend/src/features/auth/ChangePasswordPage.tsx
+@@ -1,7 +1,7 @@
+ import { zodResolver } from "@hookform/resolvers/zod";
+ import { useState } from "react";
+ import { useForm } from "react-hook-form";
+-import { useNavigate } from "react-router";
++import { useNavigate, useSearchParams } from "react-router";
+ import { z } from "zod";
+ 
+ import { api } from "../../api/client";
+@@ -11,7 +11,7 @@
+ import { Field, Input } from "../../components/ui/Input";
+ import { useDocumentTitle } from "../../lib/hooks";
+ import { homeFor, useAuth } from "./AuthProvider";
+-import { AuthShell } from "./LoginPage";
++import { AuthShell, safeNext } from "./LoginPage";
+ 
+ const schema = z
+   .object({
+@@ -26,6 +26,7 @@
+   useDocumentTitle("Смена пароля");
+   const { user, setUser, logout } = useAuth();
+   const navigate = useNavigate();
++  const [params] = useSearchParams();
+   const toast = useToast();
+   const [error, setError] = useState<string | null>(null);
+   const {
+@@ -43,7 +44,7 @@
+       const me = await api<Me>("/auth/me");
+       setUser(me);
+       toast.success("Пароль изменён");
+-      navigate(homeFor(me), { replace: true });
++      navigate(safeNext(params.get("next")) ?? homeFor(me), { replace: true });
+     } catch (e) {
+       setError(e instanceof Error ? e.message : "Не удалось сменить пароль");
+     }
+--- a/frontend/src/features/auth/LoginPage.tsx
++++ b/frontend/src/features/auth/LoginPage.tsx
+@@ -61,7 +61,8 @@
+     setError(null);
+     try {
+       const me = await login(values.email, values.password);
+-      navigate(me.must_change_password ? "/change-password" : (next ?? homeFor(me)), { replace: true });
++      const destination = next ?? homeFor(me);
++      navigate(me.must_change_password ? "/change-password?next=" + encodeURIComponent(destination) : destination, { replace: true });
+     } catch (e) {
+       setError(e instanceof Error ? e.message : "Не удалось войти");
+     }
+--- a/frontend/src/features/bot/BotPanel.tsx
++++ b/frontend/src/features/bot/BotPanel.tsx
+@@ -21,7 +21,7 @@
+   useState,
+   type ReactNode,
+ } from "react";
+-import { Link } from "react-router";
++import { Link, useNavigate } from "react-router";
+ 
+ import { api, ApiRequestError } from "../../api/client";
+ import { keys, useCategories, useNotifications } from "../../api/hooks";
+@@ -190,6 +190,7 @@
+ export function BotPanel({ onClose }: { onClose: () => void }) {
+   useDocumentTitle("Сообщить о проблеме");
+   const { user, setUser } = useAuth();
++  const navigate = useNavigate();
+   const hasConsent = Boolean(user?.pd_consent_at);
+   // Черновик и фото привязаны к пользователю: другой житель в этой вкладке их не увидит
+   const userId = user?.id ?? "anonymous";
+@@ -208,8 +209,12 @@
+   const fileRef = useRef<HTMLInputElement>(null);
+   const endRef = useRef<HTMLDivElement>(null);
+   const mobile = useIsMobile();
+-
+-  useEffect(() => saveDraft(userId, state), [userId, state]);
++  const draftRevision = useRef(0);
++
++  useEffect(() => {
++    if (state.step === "consent" || (state.step === "category" && !state.category)) clearDraft(userId);
++    else saveDraft(userId, state);
++  }, [userId, state]);
+   useEffect(() => dispatch({ type: "init", hasConsent }), [hasConsent]);
+   useEffect(() => {
+     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+@@ -222,6 +227,7 @@
+       dispatch({ type: "geoDenied" });
+       return;
+     }
++    const revision = draftRevision.current;
+     dispatch({ type: "locating" });
+     navigator.geolocation.getCurrentPosition(
+       async (pos) => {
+@@ -229,6 +235,7 @@
+         const geo = await api<GeoResult>("/geo/reverse", {
+           query: { lat: lat.toFixed(6), lon: lon.toFixed(6) },
+         }).catch(() => null);
++        if (revision !== draftRevision.current) return;
+         dispatch({
+           type: "located",
+           location: {
+@@ -242,7 +249,9 @@
+           },
+         });
+       },
+-      () => dispatch({ type: "geoDenied" }),
++      () => {
++        if (revision === draftRevision.current) dispatch({ type: "geoDenied" });
++      },
+       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
+     );
+   }, [state.step, state.geo]);
+@@ -294,11 +303,11 @@
+   });
+ 
+   const addFiles = async (files: FileList | null) => {
+-    if (!files?.length) return;
++    if (!files?.length || photoBusy || state.photos.length >= MAX_PHOTOS) return;
+     setPhotoBusy(true);
++    const added: BotState["photos"] = [];
+     try {
+-      const added = [];
+-      for (const file of Array.from(files).slice(0, MAX_PHOTOS - state.photos.length || 1)) {
++      for (const file of Array.from(files).slice(0, MAX_PHOTOS - state.photos.length)) {
+         const blob = await compressImage(file);
+         const words = crypto.getRandomValues(new Uint32Array(4));
+         const id = Array.from(words, (n) => n.toString(16).padStart(8, "0")).join("");
+@@ -307,6 +316,7 @@
+       }
+       dispatch({ type: "addPhotos", photos: added });
+     } catch (e) {
++      await deletePhotos(userId, added.map((photo) => photo.id));
+       dispatch({ type: "failed", error: e instanceof Error ? e.message : "Не удалось прочитать фото" });
+     } finally {
+       setPhotoBusy(false);
+@@ -319,9 +329,11 @@
+   }, []);
+ 
+   const lookup = async (number: string) => {
++    const revision = draftRevision.current;
+     pushEntry("user", number);
+     try {
+       const s = await api<PublicStatus>(`/public/requests/${encodeURIComponent(number)}/status`);
++      if (revision !== draftRevision.current) return;
+       pushEntry(
+         "bot",
+         <div className="flex flex-col gap-1.5">
+@@ -338,7 +350,7 @@
+         </div>,
+       );
+     } catch (e) {
+-      pushEntry("bot", e instanceof Error ? e.message : "Не удалось узнать статус");
++      if (revision === draftRevision.current) pushEntry("bot", e instanceof Error ? e.message : "Не удалось узнать статус");
+     }
+   };
+ 
+@@ -363,6 +375,9 @@
+   };
+ 
+   const reset = () => {
++    ++draftRevision.current;
++    setText("");
++    setPicking(false);
+     void deletePhotos(
+       userId,
+       state.photos.map((p) => p.id),
+@@ -425,6 +440,20 @@
+           <span className="text-[17px] font-bold text-ink">Дорожный Контроль</span>
+           <span className="text-[12px] font-medium text-success">приём заявок круглосуточно</span>
+         </div>
++        {editable && (
++          <button type="button" className="ml-auto text-sm font-semibold text-primary"
++            disabled={photoBusy || consent.isPending || submit.isPending}
++            onClick={() => {
++              const prompt = s.submissionAttempted
++                ? "Ответ отправки мог потеряться. Проверьте личный кабинет. Очистить только черновик? Сохранённая заявка останется."
++                : "Отменить создание заявки и удалить данные черновика?";
++              if ((s.category || text || s.submissionAttempted) && !window.confirm(prompt)) return;
++              reset();
++              navigate("/", { replace: true });
++            }}>
++            {s.submissionAttempted ? "Очистить черновик" : "Отменить создание заявки"}
++          </button>
++        )}
+       </header>
+ 
+       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3" aria-live="polite">
+@@ -495,7 +524,10 @@
+                 userId={userId}
+                 id={p.id}
+                 size={p.size}
+-                onRemove={editable ? () => dispatch({ type: "removePhoto", id: p.id }) : undefined}
++                onRemove={editable && !photoBusy ? () => {
++                  dispatch({ type: "removePhoto", id: p.id });
++                  void deletePhotos(userId, [p.id]);
++                } : undefined}
+               />
+             ))}
+             {editable && s.photos.length > 0 && s.photos.length < MAX_PHOTOS && (
+@@ -542,6 +574,7 @@
+               size="lg"
+               className="self-stretch"
+               loading={submit.isPending}
++              disabled={photoBusy}
+               onClick={() => {
+                 dispatch({ type: "submit" });
+                 submit.mutate(s);
+@@ -729,6 +762,7 @@
+           <MiniMap lat={loc.lat} lon={loc.lon} className="mt-2.5 h-[120px] rounded-[10px]" />
+         </Suspense>
+         <p className="mt-2.5 font-bold">{loc.address}</p>
++        {loc.approximate && <p>Адрес приблизительный. Подтвердите улицу или уточните адрес на карте.</p>}
+         {loc.note && <p className="text-[14px] text-ink-2">{loc.note}</p>}
+         {!loc.inCity && (
+           <p className="mt-2 flex items-start gap-1.5 text-[13px] text-danger">
+--- a/frontend/src/features/bot/botReducer.ts
++++ b/frontend/src/features/bot/botReducer.ts
+@@ -29,6 +29,7 @@
+ export interface BotState {
+   step: BotStep;
+   submissionId?: string;
++  submissionAttempted?: boolean;
+   consent: boolean;
+   category: { id: string; name: string } | null;
+   photos: DraftPhoto[];
+@@ -128,7 +129,7 @@
+       return advance({ ...state, comment: null, commentDone: true });
+     case "submit":
+       if (nextStep(state) !== "summary") return { ...state, error: "Заполните все шаги заявки" };
+-      return { ...state, step: "sending", error: null };
++      return { ...state, step: "sending", submissionAttempted: true, error: null };
+     case "submitted":
+       return {
+         ...state,
+--- a/frontend/src/features/executor/ExecutorPage.tsx
++++ b/frontend/src/features/executor/ExecutorPage.tsx
+@@ -299,7 +299,7 @@
+ }
+ 
+ function SingleRequest({ number }: { number: string }) {
+-  const { data, error, isLoading, refetch } = useExecutorRequest(number);
++  const { data, error, isFetchedAfterMount, refetch } = useExecutorRequest(number);
+   return (
+     <div className="flex flex-col gap-3">
+       <Link
+@@ -308,9 +308,9 @@
+       >
+         <ArrowLeft className="h-4 w-4" aria-hidden /> Все заявки
+       </Link>
+-      {isLoading && <SkeletonList rows={2} />}
++      {!isFetchedAfterMount && <SkeletonList rows={2} />}
+       {error && <ErrorState error={error} onRetry={() => void refetch()} />}
+-      {data && <RequestCard item={data} />}
++      {isFetchedAfterMount && !error && data && <RequestCard item={data} />}
+     </div>
+   );
+ }

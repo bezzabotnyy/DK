@@ -19,13 +19,25 @@ export function Modal({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("button, input, select, textarea, [tabindex]")?.focus();
+    const root = ref.current;
+    // Сначала пробуем поле ввода: фокус на крестике «Закрыть» мешает заполнять форму
+    const first =
+      root?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea") ??
+      root?.querySelector<HTMLElement>("button, [tabindex]");
+    first?.focus();
+    // Пока окно открыто, страница под ним не должна прокручиваться
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    return () => {
+      body.style.overflow = previousOverflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previous?.focus();
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
     <div

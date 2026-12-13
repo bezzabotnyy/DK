@@ -123,6 +123,13 @@ export default function ContractorsPage() {
   });
 
   const active = (contractors?.items ?? []).filter((c) => c.is_active);
+  // Закрепление может указывать на отключённую организацию: её нельзя терять из списка,
+  // иначе select молча покажет другого исполнителя.
+  const activeOptions = active.map((c) => ({ id: c.id, name: c.name, active: true }));
+  const optionsFor = (current: { id: string; name: string }) =>
+    activeOptions.some((c) => c.id === current.id)
+      ? activeOptions
+      : [...activeOptions, { id: current.id, name: `${current.name} · отключена`, active: false }];
 
   return (
     <div className="flex flex-col gap-6">
@@ -273,8 +280,8 @@ export default function ContractorsPage() {
                         onChange={(e) => patch.mutate({ id: a.id, body: { contractor_id: e.target.value } })}
                         className="max-w-[260px] py-1.5"
                       >
-                        {active.map((c) => (
-                          <option key={c.id} value={c.id}>
+                        {optionsFor(a.contractor).map((c) => (
+                          <option key={c.id} value={c.id} disabled={!c.active}>
                             {c.name}
                           </option>
                         ))}

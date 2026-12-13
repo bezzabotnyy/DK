@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import { LocateFixed, Minus, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
@@ -18,6 +18,31 @@ export const KOSTROMA_BOUNDS: [[number, number], [number, number]] = [
 export const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
+
+export function MapTiles({ maxZoom = 18 }: { maxZoom?: number }) {
+  const [unavailable, setUnavailable] = useState(false);
+  return (
+    <>
+      <TileLayer
+        url={OSM_TILES}
+        attribution={OSM_ATTRIBUTION}
+        maxZoom={maxZoom}
+        eventHandlers={{
+          tileerror: () => setUnavailable(true),
+          load: (event) => {
+            const tiles = (event.target as L.TileLayer).getContainer()?.querySelectorAll<HTMLImageElement>("img");
+            if (tiles?.length) setUnavailable(Array.from(tiles).every((tile) => tile.naturalWidth === 0));
+          },
+        }}
+      />
+      {unavailable && (
+        <div role="status" className="pointer-events-none absolute bottom-5 left-2 z-[500] rounded bg-surface px-2 py-1 text-xs text-ink">
+          Подложка карты недоступна
+        </div>
+      )}
+    </>
+  );
+}
 
 export interface MapMarker {
   id: string;
@@ -256,7 +281,7 @@ export default function MapView({
         className="h-full w-full"
         style={{ background: COLORS["map-land"] }}
       >
-        <TileLayer url={OSM_TILES} attribution={OSM_ATTRIBUTION} maxZoom={19} />
+        <MapTiles maxZoom={19} />
         <MarkersLayer markers={markers} selectedId={selectedId} onSelect={onSelect} cluster={cluster} />
         <FlyTo target={flyTo} />
         <AutoResize />

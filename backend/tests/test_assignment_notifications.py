@@ -62,14 +62,23 @@ async def test_suggestion_by_street_and_category(
     assert detail["contractor"] is None
 
 
-async def test_street_found_by_nearest_centroid(db: AsyncSession, actors: Actors, create_request) -> None:
+async def test_unmatched_address_is_not_assigned_by_centroid(
+    client: AsyncClient, db: AsyncSession, actors: Actors, create_request
+) -> None:
     gornaya = await street(db, "ул. Горная")
     # Адрес без известной улицы, но точка в 100 м от центроида ул. Горной
     number = (await create_request(address="двор за магазином", lat=gornaya.lat + 0.0009, lon=gornaya.lon))[
         "number"
     ]
     row = await get_request_row(db, number)
-    assert row.street_id == gornaya.id
+    assert row.street_id is None and row.suggested_contractor_id is None
+    lenina = await street(db, "ул. Ленина")
+    for address in ("неизвестный двор", "ул. Горная"):
+        number = (await create_request(address=address, lat=lenina.lat, lon=lenina.lon))["number"]
+        response = await client.post(f"/api/arm/requests/{number}/verify", headers=actors.manager.headers)
+        assert response.status_code == 200 and response.json()["contractor"] is None
+        row = await get_request_row(db, number)
+        assert row.street_id == (gornaya.id if address == gornaya.name else None)
     # Дальше 300 м — улица не определяется
     number = (await create_request(address="пустырь", lat=gornaya.lat + 0.01, lon=gornaya.lon + 0.03))[
         "number"

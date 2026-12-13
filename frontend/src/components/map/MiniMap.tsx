@@ -1,11 +1,11 @@
 import "leaflet/dist/leaflet.css";
 
-import { MapContainer, Marker, TileLayer } from "react-leaflet";
+import { MapContainer, Marker } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
 import { COLORS } from "../../lib/status";
 import { pinIcon } from "./LocationPicker";
-import { OSM_ATTRIBUTION, OSM_TILES } from "./MapView";
+import { MapTiles } from "./MapView";
 
 /** Небольшая неинтерактивная карта с маркером (карточка АРМ, чат-бот). */
 export default function MiniMap({
@@ -38,7 +38,7 @@ export default function MiniMap({
         className="h-full w-full"
         style={{ background: COLORS["map-land"] }}
       >
-        <TileLayer url={OSM_TILES} attribution={OSM_ATTRIBUTION} />
+        <MapTiles />
         <Marker position={[lat, lon]} icon={pinIcon} interactive={false} />
       </MapContainer>
     </div>

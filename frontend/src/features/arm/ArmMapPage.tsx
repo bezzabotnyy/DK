@@ -1,6 +1,6 @@
 import { ArrowRight, X } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { useArmMap } from "../../api/hooks";
 import { Legend } from "../../components/map/Legend";
@@ -17,6 +17,7 @@ const MapView = lazy(() => import("../../components/map/MapView"));
 /** Все заявки, кроме отклонённых, включая непроверенные (отдельный цвет). Клик по маркеру — карточка. */
 export default function ArmMapPage() {
   useDocumentTitle("Карта заявок");
+  const location = useLocation();
   const { filters, update, reset, query } = useArmFilters();
   const { data } = useArmMap({
     ...query,
@@ -82,7 +83,7 @@ export default function ArmMapPage() {
               <div className="mt-1 text-[13px] text-muted">Исполнитель: {item.contractor_name}</div>
             )}
             <Link
-              to={`/arm/requests/${item.number}`}
+              to={{ pathname: `/arm/requests/${item.number}`, search: location.search }}
               className="mt-2 inline-flex items-center gap-1 text-[15px] font-semibold"
             >
               Открыть карточку <ArrowRight className="h-4 w-4" aria-hidden />

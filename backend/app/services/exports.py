@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
@@ -28,7 +29,13 @@ def _write_table(
         cell.alignment = Alignment(vertical="center", wrap_text=True)
     for r_idx, row in enumerate(rows, start=start_row + 1):
         for c_idx, value in enumerate(row, start=1):
-            ws.cell(row=r_idx, column=c_idx, value=value)
+            if isinstance(value, str):
+                # Пользовательский текст может содержать управляющие символы (из буфера,
+                # из чужого API) — openpyxl на них падает, и выгрузка отдавала 500
+                value = ILLEGAL_CHARACTERS_RE.sub("", value)
+            cell = ws.cell(row=r_idx, column=c_idx, value=value)
+            if isinstance(value, str):
+                cell.data_type = "s"
     for col in range(1, len(headers) + 1):
         letter = get_column_letter(col)
         width = max(

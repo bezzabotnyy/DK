@@ -33,3 +33,5 @@ def setup_logging(level: str = "INFO") -> None:
     root.setLevel(level)
     # Логи доступа uvicorn содержат query-строки (например, ?q=адрес) — пишем их только как WARNING+
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    # Клиент геокодера включает адрес и координаты в информационный лог URL.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

@@ -186,6 +186,7 @@ class NewRequestData:
     comment: str | None
     location_source: str
     pd_consent: bool
+    submission_id: str | None = None
 
 
 async def count_today(session: AsyncSession, author_id: uuid.UUID, now: datetime) -> int:
@@ -213,6 +214,16 @@ async def create_request(
     if not photos:
         raise unprocessable("photo_required", "Без фото заявку принять нельзя")
 
+    # Сериализуем повторную доставку и проверку суточной квоты одного автора.
+    await session.execute(select(User.id).where(User.id == author.id).with_for_update())
+    request_id = uuid.uuid5(author.id, data.submission_id) if data.submission_id else uuid.uuid4()
+    if data.submission_id:
+        existing = await session.scalar(
+            select(Request).where(Request.id == request_id, Request.author_id == author.id)
+        )
+        if existing is not None:
+            return existing
+
     category = await session.get(Category, data.category_id)
     if category is None or not category.is_active:
         raise unprocessable("invalid_category", "Выберите категорию из списка")
@@ -227,12 +238,10 @@ async def create_request(
         )
 
     number = await next_number(session, to_msk(now).year)
-    street = await assignment.detect_street(
-        session, assignment.road_from_address(data.address), data.lat, data.lon
-    )
+    street = await assignment.detect_street(session, assignment.road_from_address(data.address))
 
     request = Request(
-        id=uuid.uuid4(),
+        id=request_id,
         number=number,
         author_id=author.id,
         category_id=category.id,
