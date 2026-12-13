@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, EyeOff, Pencil } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 import { api } from "../../api/client";
 import { keys, useArmRequest, useCategories, useContractors } from "../../api/hooks";
@@ -421,6 +421,7 @@ function History({ d }: { d: ArmDetail }) {
 
 export default function ArmCardPage() {
   const { number = "" } = useParams();
+  const location = useLocation();
   useDocumentTitle(`Заявка № ${number}`);
   const { data: d, error, isLoading, refetch } = useArmRequest(number);
 
@@ -447,7 +448,7 @@ export default function ArmCardPage() {
   return (
     <div className="flex flex-col gap-5">
       <Link
-        to="/arm/requests"
+        to={{ pathname: "/arm/requests", search: location.search }}
         className="inline-flex items-center gap-1.5 self-start text-[15px] font-semibold no-underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden /> Все заявки

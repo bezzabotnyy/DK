@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { api, fetchImageUrl } from "./client";
+import { api, fetchImageUrl, releaseImageUrl } from "./client";
 import type {
   AdminUsers,
   ArmDetail,
@@ -171,6 +171,7 @@ export const useExecutorRequests = (tab: string) =>
 export const useExecutorRequest = (number: string | undefined) =>
   useQuery({
     queryKey: keys.executorOne(number ?? ""),
+    refetchOnMount: "always",
     queryFn: () => api<ExecutorItem>(`/executor/requests/${number}`),
     enabled: Boolean(number),
   });
@@ -193,7 +194,13 @@ export const useAdminCategories = () =>
   useQuery({ queryKey: keys.adminCategories, queryFn: () => api<Category[]>("/admin/categories") });
 
 export const useSettings = () =>
-  useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>("/admin/settings") });
+  useQuery({
+    queryKey: keys.settings,
+    queryFn: () => api<Settings>("/admin/settings"),
+    // Форма настроек редактируется на месте: фоновое обновление не должно затирать правки
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  });
 
 /** blob: URL для фото (фото отдаются только с токеном). */
 export const useAuthImage = (path: string | null | undefined) =>
@@ -204,3 +211,15 @@ export const useAuthImage = (path: string | null | undefined) =>
     staleTime: Infinity,
     gcTime: 10 * 60_000,
   });
+
+/**
+ * Фото живут в blob: URL, а react-query сам их не освобождает. Подписываемся на удаление
+ * записей кэша и отзываем адрес: иначе память под фото растёт всю смену.
+ */
+export function attachImageCleanup(queryClient: QueryClient): () => void {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "removed") return;
+    const [scope, path] = event.query.queryKey as unknown[];
+    if (scope === "image" && typeof path === "string") releaseImageUrl(path);
+  });
+}

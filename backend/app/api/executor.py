@@ -1,9 +1,10 @@
 """АРМ исполнителя: только заявки своей организации."""
 
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -57,7 +58,15 @@ async def _own(session: AsyncSession, number: str, user: User, lock: bool = Fals
     if user.contractor_id is None:
         raise AppError(404, "not_found", "Заявка не найдена")
     return await get_request(
-        session, number, lock=lock, with_photos=True, extra_where=Request.contractor_id == user.contractor_id
+        session,
+        number,
+        lock=lock,
+        with_photos=True,
+        extra_where=and_(
+            Request.contractor_id == user.contractor_id,
+            # Отклонённую заявку исполнитель больше не ведёт: contractor_id остался для истории
+            Request.status != Status.REJECTED,
+        ),
     )
 
 
@@ -168,7 +177,7 @@ async def upload_photo(
     session: AsyncSession = Depends(get_session),
 ) -> PhotoOut:
     request = await _own(session, number, user, lock=True)
-    processed = process_image(await read_upload(photo))
+    processed = await asyncio.to_thread(process_image, await read_upload(photo))
     created = await request_flow.add_photo(session, request, user, PhotoKind(kind), processed)
     await commit(session)
     from app.api.common import photo_out

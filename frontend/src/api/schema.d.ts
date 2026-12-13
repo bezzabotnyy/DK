@@ -1171,6 +1171,8 @@ export interface components {
       location_source: components["schemas"]["LocationSource"];
       /** Pd Consent */
       pd_consent: boolean;
+      /** Submission Id */
+      submission_id?: string | null;
       /** Address Note */
       address_note?: string | null;
       /** Comment */

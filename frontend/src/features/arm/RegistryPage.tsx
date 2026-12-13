@@ -1,6 +1,6 @@
 import { EyeOff } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { download } from "../../api/client";
 import { useArmRequests } from "../../api/hooks";
@@ -42,6 +42,9 @@ function ContractorCell({ item }: { item: ArmListItem }) {
 export default function RegistryPage() {
   useDocumentTitle("Заявки");
   const navigate = useNavigate();
+  const location = useLocation();
+  // Фильтры живут в query-строке — переносим их в карточку и обратно
+  const cardTo = (number: string) => ({ pathname: `/arm/requests/${number}`, search: location.search });
   const toast = useToast();
   const now = useNow(30_000);
   const { filters, update, reset, query } = useArmFilters();
@@ -139,10 +142,7 @@ export default function RegistryPage() {
                   )}
                 >
                   <td className="whitespace-nowrap px-4 py-3 font-bold text-ink">
-                    <Link
-                      to={`/arm/requests/${item.number}`}
-                      className="text-ink no-underline hover:text-primary"
-                    >
+                    <Link to={cardTo(item.number)} className="text-ink no-underline hover:text-primary">
                       {item.number}
                     </Link>
                   </td>
@@ -172,14 +172,14 @@ export default function RegistryPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     {item.status === "NEW" && !item.verified ? (
-                      <ButtonLink to={`/arm/requests/${item.number}`} size="sm">
+                      <ButtonLink to={cardTo(item.number)} size="sm">
                         Проверить
                       </ButtonLink>
                     ) : (
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => navigate(`/arm/requests/${item.number}`)}
+                        onClick={() => navigate(cardTo(item.number))}
                       >
                         Открыть
                       </Button>

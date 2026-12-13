@@ -1,7 +1,9 @@
+import asyncio
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import normalize_phone
@@ -93,7 +95,7 @@ async def register(
     now = now_utc()
     user = User(
         email=body.email,
-        password_hash=hash_password(body.password),
+        password_hash=await asyncio.to_thread(hash_password, body.password),
         full_name=body.full_name.strip(),
         phone=normalize_phone(body.phone),
         role=Role.resident,
@@ -102,7 +104,13 @@ async def register(
         last_login_at=now,
     )
     session.add(user)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # Две одновременные регистрации с одним e-mail: проверка выше уже не спасёт,
+        # срабатывает уникальный индекс — отвечаем 409, а не 500.
+        await session.rollback()
+        raise AppError(409, "email_taken", "Пользователь с таким e-mail уже зарегистрирован") from exc
     out = await _issue(session, response, user)
     await session.commit()
     return out
@@ -119,10 +127,10 @@ async def login(
         await session.execute(select(User).where(func.lower(User.email) == body.email))
     ).scalar_one_or_none()
     if user is None:
-        verify_password(body.password, _DUMMY_HASH)  # одинаковое время ответа
+        await asyncio.to_thread(verify_password, body.password, _DUMMY_HASH)  # одинаковое время ответа
         login_limiter.record(limit_key)
         raise AppError(401, "invalid_credentials", "Неверный e-mail или пароль")
-    if not verify_password(body.password, user.password_hash):
+    if not await asyncio.to_thread(verify_password, body.password, user.password_hash):
         login_limiter.record(limit_key)
         raise AppError(401, "invalid_credentials", "Неверный e-mail или пароль")
     if not user.is_active:
@@ -202,15 +210,25 @@ async def patch_me(
 @router.post("/change-password", response_model=OkOut, summary="Сменить пароль")
 async def change_password(
     body: ChangePasswordIn,
+    request: Request,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> OkOut:
     user = await session.merge(user)
-    if not verify_password(body.current_password, user.password_hash):
+    if not await asyncio.to_thread(verify_password, body.current_password, user.password_hash):
         raise AppError(422, "invalid_password", "Текущий пароль указан неверно")
     if body.current_password == body.new_password:
         raise AppError(422, "same_password", "Новый пароль должен отличаться от текущего")
-    user.password_hash = hash_password(body.new_password)
+    user.password_hash = await asyncio.to_thread(hash_password, body.new_password)
     user.must_change_password = False
+    # Смена пароля должна выкидывать чужие сессии: украденная refresh-cookie перестаёт работать.
+    # Свою текущую сессию оставляем, иначе пользователя выкинет из только что открытого АРМ.
+    current = request.cookies.get(get_settings().refresh_cookie_name)
+    revoke = update(RefreshToken).where(
+        RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
+    )
+    if current:
+        revoke = revoke.where(RefreshToken.token_hash != hash_refresh_token(current))
+    await session.execute(revoke.values(revoked_at=now_utc()))
     await session.commit()
     return OkOut()

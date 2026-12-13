@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { api } from "../../api/client";
 import { keys, useAdminCategories, useSettings } from "../../api/hooks";
@@ -13,11 +13,12 @@ import { useDocumentTitle } from "../../lib/hooks";
 function SettingsForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  // Не подписываемся на перезапросы: иначе возврат фокуса в окно затирает введённые значения.
   const [form, setForm] = useState(settings);
-  useEffect(() => setForm(settings), [settings]);
   const save = useMutation({
     mutationFn: () => api<Settings>("/admin/settings", { method: "PATCH", body: form }),
     onSuccess: (data) => {
+      setForm(data);
       queryClient.setQueryData(keys.settings, data);
       toast.success("Настройки сохранены");
     },

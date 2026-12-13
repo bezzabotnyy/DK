@@ -165,6 +165,24 @@ async def test_geo_falls_back_offline(
     assert r.json()["items"][0]["label"] == "проспект Мира"
 
 
+async def test_reverse_offline_reference_points_and_far_location(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    from app.seed import STREETS
+
+    names = {"ул. Свердлова", "ул. Горная", "ул. Советская", "ул. Никитская", "ул. Ленина"}
+    for name, _, lat, lon in STREETS:
+        if name in names:
+            response = await client.get("/api/geo/reverse", params={"lat": lat, "lon": lon})
+            data = response.json()
+            assert data["approximate"] and data["road"] == name
+            assert (data["lat"], data["lon"]) == (lat, lon)
+            names.remove(name)
+    assert not names
+    far = await client.get("/api/geo/reverse", params={"lat": 0, "lon": 0})
+    assert far.json()["road"] is None and far.json()["approximate"]
+
+
 async def test_geo_search_nominatim_viewbox(
     client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

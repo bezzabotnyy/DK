@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
 
 import { api } from "../../api/client";
 import type { GeoResult } from "../../api/types";
@@ -11,7 +11,7 @@ import { COLORS } from "../../lib/status";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { AddressSearch } from "./AddressSearch";
-import { KOSTROMA_BOUNDS, KOSTROMA_CENTER, OSM_ATTRIBUTION, OSM_TILES, ZoomControls } from "./MapView";
+import { KOSTROMA_BOUNDS, KOSTROMA_CENTER, MapTiles, ZoomControls } from "./MapView";
 
 export const pinIcon = L.divIcon({
   className: "dk-marker",
@@ -73,19 +73,25 @@ export default function LocationPicker({
   );
   const [source, setSource] = useState<PickedLocation["source"]>(initial?.source ?? "map");
   const [note, setNote] = useState(initial?.note ?? "");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!initial);
+  const [manualAddress, setManualAddress] = useState<string | null>(null);
+  const revision = useRef(0);
   const [flyToken, setFlyToken] = useState(0);
   const markerRef = useRef<L.Marker>(null);
   const bounds = useMemo(() => L.latLngBounds(KOSTROMA_BOUNDS), []);
 
   const resolve = useCallback(async (lat: number, lon: number) => {
+    const ticket = ++revision.current;
     setLoading(true);
+    setGeo(null);
+    setManualAddress(null);
     try {
-      setGeo(await api<GeoResult>("/geo/reverse", { query: { lat: lat.toFixed(6), lon: lon.toFixed(6) } }));
+      const result = await api<GeoResult>("/geo/reverse", { query: { lat: lat.toFixed(6), lon: lon.toFixed(6) } });
+      if (ticket === revision.current) setGeo(result);
     } catch {
-      setGeo(null);
+      // При недоступном геокодере адрес можно ввести вручную.
     } finally {
-      setLoading(false);
+      if (ticket === revision.current) setLoading(false);
     }
   }, []);
 
@@ -126,6 +132,9 @@ export default function LocationPicker({
           label="Найти адрес"
           placeholder="Найти адрес: улица, дом"
           onPick={(item) => {
+            ++revision.current;
+            setLoading(false);
+            setManualAddress(null);
             setPoint({ lat: item.lat, lon: item.lon });
             setGeo(item);
             setSource("search");
@@ -143,7 +152,7 @@ export default function LocationPicker({
           className="h-full w-full"
           style={{ background: COLORS["map-land"] }}
         >
-          <TileLayer url={OSM_TILES} attribution={OSM_ATTRIBUTION} maxZoom={19} />
+          <MapTiles maxZoom={19} />
           <Marker
             ref={markerRef}
             position={[point.lat, point.lon]}
@@ -171,8 +180,11 @@ export default function LocationPicker({
       <div className="flex flex-col gap-3 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-start gap-2 text-[15px] font-semibold text-ink" aria-live="polite">
           {loading ? <Loader2 className="mt-1 h-4 w-4 animate-spin text-muted" aria-hidden /> : null}
-          <span>{address}</span>
+          <span>{loading ? "Определяем адрес…" : geo?.approximate || !geo ? "Адрес приблизительный. Проверьте улицу или введите адрес вручную." : "Проверьте адрес выбранной точки"}</span>
         </div>
+        <label>Адрес выбранной точки
+          <Input maxLength={300} disabled={loading} value={manualAddress ?? address} onChange={(e) => setManualAddress(e.target.value)} />
+        </label>
         {geo && !geo.in_city && (
           <div className="flex items-start gap-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
@@ -191,12 +203,12 @@ export default function LocationPicker({
         <Button
           size="lg"
           block
-          disabled={loading}
+          disabled={loading || !(manualAddress ?? address).trim()}
           onClick={() =>
             onDone({
               lat: point.lat,
               lon: point.lon,
-              address,
+              address: (manualAddress ?? address).trim(),
               note: note.trim(),
               source,
               inCity: geo?.in_city ?? true,

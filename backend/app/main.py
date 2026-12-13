@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -81,11 +82,20 @@ def create_app() -> FastAPI:
             'АРМ менеджера, исполнителя и администратора. Ошибки: `{"detail": "…", "code": "…"}`.'
         ),
         version="0.1.0",
-        docs_url="/api/docs",
+        docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+
+    docs_dir = Path(__file__).with_name("docs_ui")
+
+    @app.get("/api/docs", include_in_schema=False)
+    async def api_docs() -> FileResponse:
+        return FileResponse(docs_dir / "index.html")
+
+    app.mount("/api/docs/vendor", StaticFiles(packages=[("fastapi_offline", "static")]))
+    app.mount("/api/docs", StaticFiles(directory=docs_dir))
 
     app.add_middleware(
         CORSMiddleware,

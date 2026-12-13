@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { usePublicStatus } from "../../api/hooks";
@@ -15,10 +15,15 @@ import type { StatusCode } from "../../lib/status";
 export default function StatusPage() {
   useDocumentTitle("Статус заявки");
   const [params, setParams] = useSearchParams();
-  const initial = params.get("number") ?? "";
-  const [value, setValue] = useState(initial);
-  const [inputError, setInputError] = useState<string | null>(null);
   const number = params.get("number");
+  const [value, setValue] = useState(number ?? "");
+  const [inputError, setInputError] = useState<string | null>(null);
+  // «Назад», ссылка с номером или переход из другой страницы меняют только URL —
+  // поле ввода должно показывать тот же номер, что и результат.
+  useEffect(() => {
+    setValue(number ?? "");
+    setInputError(null);
+  }, [number]);
   const { data, error, isFetching } = usePublicStatus(number);
 
   return (

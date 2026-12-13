@@ -104,9 +104,9 @@ def nearest_street(
     return best[1] if best else None
 
 
-async def detect_street(session: AsyncSession, road: str | None, lat: float, lon: float) -> Street | None:
+async def detect_street(session: AsyncSession, road: str | None) -> Street | None:
     streets = (await session.execute(select(Street))).scalars().all()
-    return match_street_by_name(streets, road) or nearest_street(streets, lat, lon)
+    return match_street_by_name(streets, road)
 
 
 async def find_assignment(

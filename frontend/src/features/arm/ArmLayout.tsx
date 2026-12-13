@@ -19,6 +19,22 @@ export default function ArmLayout() {
 
   useEffect(() => setOpen(false), [location.pathname]);
 
+  // Открытое меню ведёт себя как диалог: Escape закрывает, фон не прокручивается
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
   const items = [
     { to: "/arm/requests", label: "Заявки", badge: badge?.unverified },
     { to: "/arm/map", label: "Карта заявок" },
@@ -103,7 +119,17 @@ export default function ArmLayout() {
           aria-modal="true"
           aria-label="Меню АРМ"
         >
-          <div className="w-[260px] max-w-[85vw]">{sidebar}</div>
+          <div className="relative w-[260px] max-w-[85vw]">
+            {sidebar}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Закрыть меню"
+              className="absolute right-2 top-2 rounded-full bg-sidebar-active p-1.5 text-white hover:bg-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
           <button
             type="button"
             className="flex-1 bg-ink/40"

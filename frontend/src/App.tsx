@@ -45,7 +45,7 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   if (user.must_change_password && location.pathname !== "/change-password") {
-    return <Navigate to="/change-password" replace />;
+    return <Navigate to={`/change-password?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   }
   if (!roles.includes(user.role)) return <Navigate to={homeFor(user)} replace state={{ denied: true }} />;
   return <>{children}</>;

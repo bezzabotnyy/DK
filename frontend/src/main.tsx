@@ -9,6 +9,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApiRequestError } from "./api/client";
+import { attachImageCleanup } from "./api/hooks";
 import { App } from "./App";
 import { ToastProvider } from "./components/ui/Feedback";
 import { AuthProvider } from "./features/auth/AuthProvider";
@@ -23,6 +24,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Фото приходят как blob: URL — освобождаем их вместе с записями кэша
+attachImageCleanup(queryClient);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Нет #root");

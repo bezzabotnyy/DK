@@ -140,8 +140,23 @@ export async function download(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Живые blob: URL фотографий: путь → адрес. Нужны, чтобы освобождать память. */
+const imageUrls = new Map<string, string>();
+
 /** Фото отдаются только с авторизацией, поэтому <img src> получает blob: URL. */
 export async function fetchImageUrl(path: string): Promise<string> {
   const response = await raw(path);
-  return URL.createObjectURL(await response.blob());
+  const url = URL.createObjectURL(await response.blob());
+  // Повторная загрузка того же фото не должна оставлять предыдущий blob в памяти
+  releaseImageUrl(path);
+  imageUrls.set(path, url);
+  return url;
+}
+
+/** Освободить blob: URL фото — вызывается, когда запись уходит из кэша запросов. */
+export function releaseImageUrl(path: string): void {
+  const url = imageUrls.get(path);
+  if (!url) return;
+  URL.revokeObjectURL(url);
+  imageUrls.delete(path);
 }

@@ -1,0 +1,146 @@
+--- a/backend/tests/test_arm_geo_seed.py
++++ b/backend/tests/test_arm_geo_seed.py
+@@ -163,6 +163,24 @@
+     assert items[0]["label"] == "ул. Никитская, 66" and items[0]["source"] == "offline"
+     r = await client.get("/api/geo/search", params={"q": "проспект Мира"})
+     assert r.json()["items"][0]["label"] == "проспект Мира"
++
++
++async def test_reverse_offline_reference_points_and_far_location(
++    client: AsyncClient, db: AsyncSession
++) -> None:
++    from app.seed import STREETS
++
++    names = {"ул. Свердлова", "ул. Горная", "ул. Советская", "ул. Никитская", "ул. Ленина"}
++    for name, _, lat, lon in STREETS:
++        if name in names:
++            response = await client.get("/api/geo/reverse", params={"lat": lat, "lon": lon})
++            data = response.json()
++            assert data["approximate"] and data["road"] == name
++            assert (data["lat"], data["lon"]) == (lat, lon)
++            names.remove(name)
++    assert not names
++    far = await client.get("/api/geo/reverse", params={"lat": 0, "lon": 0})
++    assert far.json()["road"] is None and far.json()["approximate"]
+ 
+ 
+ async def test_geo_search_nominatim_viewbox(
+--- a/backend/tests/test_assignment_notifications.py
++++ b/backend/tests/test_assignment_notifications.py
+@@ -62,14 +62,23 @@
+     assert detail["contractor"] is None
+ 
+ 
+-async def test_street_found_by_nearest_centroid(db: AsyncSession, actors: Actors, create_request) -> None:
++async def test_unmatched_address_is_not_assigned_by_centroid(
++    client: AsyncClient, db: AsyncSession, actors: Actors, create_request
++) -> None:
+     gornaya = await street(db, "ул. Горная")
+     # Адрес без известной улицы, но точка в 100 м от центроида ул. Горной
+     number = (await create_request(address="двор за магазином", lat=gornaya.lat + 0.0009, lon=gornaya.lon))[
+         "number"
+     ]
+     row = await get_request_row(db, number)
+-    assert row.street_id == gornaya.id
++    assert row.street_id is None and row.suggested_contractor_id is None
++    lenina = await street(db, "ул. Ленина")
++    for address in ("неизвестный двор", "ул. Горная"):
++        number = (await create_request(address=address, lat=lenina.lat, lon=lenina.lon))["number"]
++        response = await client.post(f"/api/arm/requests/{number}/verify", headers=actors.manager.headers)
++        assert response.status_code == 200 and response.json()["contractor"] is None
++        row = await get_request_row(db, number)
++        assert row.street_id == (gornaya.id if address == gornaya.name else None)
+     # Дальше 300 м — улица не определяется
+     number = (await create_request(address="пустырь", lat=gornaya.lat + 0.01, lon=gornaya.lon + 0.03))[
+         "number"
+--- /dev/null
++++ b/backend/tests/test_export_text.py
+@@ -0,0 +1,13 @@
++import io
++
++from openpyxl import load_workbook
++
++from app.services.exports import registry_xlsx
++
++
++def test_registry_preserves_literal_cell_text() -> None:
++    content = registry_xlsx([["=улица", 17]], ["Название", "Количество"], "Проверка")
++    sheet = load_workbook(io.BytesIO(content)).active
++    assert sheet["A4"].value == "=улица"
++    assert sheet["A4"].data_type == "s"
++    assert sheet["B4"].value == 17 and sheet["B4"].data_type == "n"
+--- /dev/null
++++ b/backend/tests/test_submission_retry.py
+@@ -0,0 +1,46 @@
++"""Повтор одной отправки после потери ответа и обычные независимые обращения."""
++
++import asyncio
++import uuid
++
++from httpx import AsyncClient
++
++from tests.conftest import Actors, CreateFn, category_id, jpeg_bytes
++
++
++async def test_retry_after_lost_response(
++    client: AsyncClient, actors: Actors, create_request: CreateFn
++) -> None:
++    key = str(uuid.uuid4())
++    first = await create_request(submission_id=key)
++    repeat = await create_request(submission_id=key)
++    assert first["number"] == repeat["number"]
++    own = await client.get("/api/requests/my", headers=actors.resident.headers)
++    assert own.json()["total"] == 1
++    other = await create_request(actor=actors.resident2, submission_id=key)
++    fresh = await create_request(submission_id=str(uuid.uuid4()))
++    assert len({first["number"], other["number"], fresh["number"]}) == 3
++
++
++async def test_simultaneous_delivery_of_same_draft(client: AsyncClient, actors: Actors, db) -> None:
++    data = {
++        "category_id": str(await category_id(db, "pothole")),
++        "submission_id": str(uuid.uuid4()),
++        "lat": "57.76",
++        "lon": "40.93",
++        "address": "ул. Горная",
++        "location_source": "map",
++        "pd_consent": "true",
++    }
++
++    async def send():
++        return await client.post(
++            "/api/requests",
++            data=data,
++            files={"photos": ("before.jpg", jpeg_bytes(), "image/jpeg")},
++            headers=actors.resident.headers,
++        )
++
++    replies = await asyncio.gather(send(), send())
++    assert [r.status_code for r in replies] == [201, 201]
++    assert len({r.json()["number"] for r in replies}) == 1
+--- /dev/null
++++ b/frontend/src/features/bot/geoRecovery.test.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it } from "vitest";
++
++import { botReducer, initialState, restoreDraft, type BotState } from "./botReducer";
++
++const pending: BotState = {
++  ...initialState(true),
++  category: { id: "c", name: "Ямы" },
++  photos: [{ id: "p", name: "test.jpg", size: 10 }],
++  step: "location",
++  geo: "locating",
++};
++const point = { lat: 57.76, lon: 40.93, address: "ул. Горная", note: "", source: "map", inCity: true, approximate: false } as const;
++
++describe("геопозиция черновика", () => {
++  it("возобновляет запрос координат после перезагрузки", () => {
++    expect(restoreDraft(pending, true).geo).toBe("idle");
++  });
++  it("сохраняет подтверждённую вручную точку при запоздалом ответе GPS", () => {
++    const manual = botReducer(pending, { type: "setLocation", location: point });
++    expect(botReducer(manual, { type: "located", location: { ...point, lat: 58, source: "gps" } })).toEqual(manual);
++    expect(botReducer(manual, { type: "geoDenied" })).toEqual(manual);
++  });
++});

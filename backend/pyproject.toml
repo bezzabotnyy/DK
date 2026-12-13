@@ -5,6 +5,7 @@ description = "Дорожный Контроль — бэкенд (FastAPI)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "fastapi-offline",
     "uvicorn[standard]",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg",

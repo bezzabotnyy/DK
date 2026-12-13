@@ -1,4 +1,7 @@
-﻿<#
+﻿# ВАЖНО: этот файл должен оставаться в UTF-8 **с BOM** и с переводами строк CRLF.
+# run-local.cmd запускает Windows PowerShell 5.1, а он без BOM читает кириллицу как ANSI
+# и падает с синтаксическими ошибками («Unexpected token»). Не сохраняйте его «UTF-8 без BOM».
+<#
 .SYNOPSIS
     Запуск «Дорожного Контроля» на Windows без Docker одной командой.
 
@@ -57,6 +60,14 @@ function Stop-WithError([string]$Text) {
 function Invoke-Native([string]$Exe, [string[]]$Arguments, [string]$What) {
     & $Exe @Arguments
     if ($LASTEXITCODE -ne 0) { Stop-WithError "$What (код выхода $LASTEXITCODE)" }
+}
+
+function Test-Command([string]$Exe, [string[]]$Arguments) {
+    # $true, если команда отработала с кодом 0. try/catch обязателен: в Windows PowerShell 5.1
+    # при $ErrorActionPreference = "Stop" любой вывод в stderr при перенаправлении (2>$null)
+    # превращается в исключение, даже если это безобидное предупреждение.
+    try { & $Exe @Arguments 2>$null | Out-Null } catch { return $false }
+    return $LASTEXITCODE -eq 0
 }
 
 function Find-Python {
@@ -124,8 +135,31 @@ if ($portBusy -and -not $SetupOnly) {
 # --- 2. Окружение бэкенда ----------------------------------------------------------------------
 Write-Step "Готовлю окружение бэкенда ($VenvDir)"
 New-Item -ItemType Directory -Force $DataDir | Out-Null
-if (-not (Test-Path $VenvPython)) {
-    Invoke-Native $python.Exe (@($python.Args) + @("-m", "venv", $VenvDir)) "Не удалось создать виртуальное окружение"
+$needVenv = -not (Test-Path $VenvPython)
+if (-not $needVenv) {
+    # Окружение могло остаться от прерванного первого запуска: без pip оно бесполезно.
+    if (-not (Test-Command $VenvPython @("-m", "pip", "--version"))) {
+        Write-Host "    В готовом окружении нет pip — доставляю..." -ForegroundColor Yellow
+        [void](Test-Command $VenvPython @("-m", "ensurepip", "--upgrade", "--default-pip"))
+        if (-not (Test-Command $VenvPython @("-m", "pip", "--version"))) { $needVenv = $true }
+    }
+}
+if ($needVenv) {
+    # Сначала обычный способ: venv сам ставит pip
+    & $python.Exe (@($python.Args) + @("-m", "venv", $VenvDir))
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPython)) {
+        # На части машин встроенный ensurepip не запускается (антивирус, ограничения
+        # временных папок, нестандартная сборка Python). Тогда создаём окружение без pip
+        # и ставим его отдельным шагом — результат тот же.
+        Write-Host "    Обычное создание окружения не удалось, пробую без встроенного pip..." -ForegroundColor Yellow
+        if (Test-Path $VenvDir) { Remove-Item -Recurse -Force $VenvDir -ErrorAction SilentlyContinue }
+        Invoke-Native $python.Exe (@($python.Args) + @("-m", "venv", "--without-pip", $VenvDir)) "Не удалось создать виртуальное окружение"
+        Invoke-Native $VenvPython @("-m", "ensurepip", "--upgrade", "--default-pip") "Не удалось установить pip в виртуальное окружение"
+    }
+    if (-not (Test-Command $VenvPython @("-m", "pip", "--version"))) {
+        if (Test-Path $VenvDir) { Remove-Item -Recurse -Force $VenvDir -ErrorAction SilentlyContinue }
+        Stop-WithError "Окружение Python создано, но pip в нём не запускается. Удалите папку $VenvDir и запустите снова; если повторится — проверьте антивирус."
+    }
 }
 $requirements = Join-Path $Backend "requirements.txt"
 $hashFile = Join-Path $VenvDir ".requirements.sha256"

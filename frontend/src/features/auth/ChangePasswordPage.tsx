@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { api } from "../../api/client";
@@ -11,7 +11,7 @@ import { useToast } from "../../components/ui/Feedback";
 import { Field, Input } from "../../components/ui/Input";
 import { useDocumentTitle } from "../../lib/hooks";
 import { homeFor, useAuth } from "./AuthProvider";
-import { AuthShell } from "./LoginPage";
+import { AuthShell, safeNext } from "./LoginPage";
 
 const schema = z
   .object({
@@ -26,6 +26,7 @@ export default function ChangePasswordPage() {
   useDocumentTitle("Смена пароля");
   const { user, setUser, logout } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const {
@@ -43,7 +44,7 @@ export default function ChangePasswordPage() {
       const me = await api<Me>("/auth/me");
       setUser(me);
       toast.success("Пароль изменён");
-      navigate(homeFor(me), { replace: true });
+      navigate(safeNext(params.get("next")) ?? homeFor(me), { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось сменить пароль");
     }

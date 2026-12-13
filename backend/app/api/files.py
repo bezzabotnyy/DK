@@ -10,7 +10,7 @@ from app.core.deps import get_current_user
 from app.core.errors import AppError
 from app.db.session import get_session
 from app.models import Photo, Request, User
-from app.models.enums import Role
+from app.models.enums import Role, Status
 from app.services.photos import resolve_path
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -29,6 +29,8 @@ async def _authorized_photo(session: AsyncSession, photo_id: uuid.UUID, user: Us
             user.role == Role.executor
             and user.contractor_id is not None
             and request.contractor_id == user.contractor_id
+            # Отклонённую заявку исполнитель больше не ведёт (исполнитель видит её как чужую)
+            and request.status != Status.REJECTED
         )
     )
     if not allowed:

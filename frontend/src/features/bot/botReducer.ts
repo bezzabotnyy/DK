@@ -28,6 +28,8 @@ export type GeoState = "idle" | "locating" | "resolved" | "denied";
 
 export interface BotState {
   step: BotStep;
+  submissionId?: string;
+  submissionAttempted?: boolean;
   consent: boolean;
   category: { id: string; name: string } | null;
   photos: DraftPhoto[];
@@ -102,15 +104,17 @@ export function botReducer(state: BotState, action: BotAction): BotState {
       const room = MAX_PHOTOS - state.photos.length;
       const photos = [...state.photos, ...action.photos.slice(0, Math.max(0, room))];
       const error = action.photos.length > room ? `Можно приложить не больше ${MAX_PHOTOS} фото` : null;
-      return advance({ ...state, photos, error });
+      return advance({ ...state, photos, submissionId: state.submissionId ?? photos[0]?.id, error });
     }
     case "removePhoto":
       return advance({ ...state, photos: state.photos.filter((p) => p.id !== action.id) });
     case "locating":
       return { ...state, geo: "locating" };
     case "located":
+      if (state.step !== "location" || state.geo !== "locating") return state;
       return { ...state, geo: "resolved", location: action.location, locationConfirmed: false };
     case "geoDenied":
+      if (state.step !== "location" || state.locationConfirmed) return state;
       return { ...state, geo: "denied" };
     case "confirmLocation":
       return state.location ? advance({ ...state, locationConfirmed: true }) : state;
@@ -125,7 +129,7 @@ export function botReducer(state: BotState, action: BotAction): BotState {
       return advance({ ...state, comment: null, commentDone: true });
     case "submit":
       if (nextStep(state) !== "summary") return { ...state, error: "Заполните все шаги заявки" };
-      return { ...state, step: "sending", error: null };
+      return { ...state, step: "sending", submissionAttempted: true, error: null };
     case "submitted":
       return {
         ...state,
@@ -172,7 +176,12 @@ export function saveDraft(userId: string, state: BotState): void {
  * если у него нет pd_consent_at, бот снова начинает с шага согласия.
  */
 export function restoreDraft(draft: BotState, hasConsent: boolean): BotState {
-  const restored: BotState = { ...draft, error: null };
+  const restored: BotState = {
+    ...draft,
+    submissionId: draft.submissionId ?? draft.photos[0]?.id,
+    geo: draft.geo === "locating" ? "idle" : draft.geo,
+    error: null,
+  };
   if (!hasConsent) {
     restored.consent = false;
     restored.step = restored.result ? "done" : nextStep(restored);
