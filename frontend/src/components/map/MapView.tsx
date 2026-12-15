@@ -21,6 +21,12 @@ export const OSM_ATTRIBUTION =
 
 export function MapTiles({ maxZoom = 18 }: { maxZoom?: number }) {
   const [unavailable, setUnavailable] = useState(false);
+  const map = useMap();
+  useEffect(() => {
+    // Подпись «Leaflet» лицензия библиотеки не требует — убираем. «© OpenStreetMap» оставляем:
+    // её требуют лицензия данных OSM (ODbL) и правила tile.openstreetmap.org.
+    map.attributionControl?.setPrefix(false);
+  }, [map]);
   return (
     <>
       <TileLayer
@@ -30,13 +36,18 @@ export function MapTiles({ maxZoom = 18 }: { maxZoom?: number }) {
         eventHandlers={{
           tileerror: () => setUnavailable(true),
           load: (event) => {
-            const tiles = (event.target as L.TileLayer).getContainer()?.querySelectorAll<HTMLImageElement>("img");
+            const tiles = (event.target as L.TileLayer)
+              .getContainer()
+              ?.querySelectorAll<HTMLImageElement>("img");
             if (tiles?.length) setUnavailable(Array.from(tiles).every((tile) => tile.naturalWidth === 0));
           },
         }}
       />
       {unavailable && (
-        <div role="status" className="pointer-events-none absolute bottom-5 left-2 z-[500] rounded bg-surface px-2 py-1 text-xs text-ink">
+        <div
+          role="status"
+          className="pointer-events-none absolute bottom-5 left-2 z-[500] rounded bg-surface px-2 py-1 text-xs text-ink"
+        >
           Подложка карты недоступна
         </div>
       )}

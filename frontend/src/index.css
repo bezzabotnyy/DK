@@ -46,6 +46,20 @@
 .leaflet-container {
   font-family: inherit;
 }
-.leaflet-control-attribution {
-  font-size: 11px;
+/* Подпись OSM обязательна, но без плашки: мелкий серый текст с белым ореолом, чтобы читался на карте.
+   Три класса — чтобы перебить leaflet.css, который грузится позже вместе с картой. */
+.leaflet-container .leaflet-bottom .leaflet-control-attribution {
+  margin: 0 2px 1px 0;
+  padding: 0 4px;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1.5;
+  color: theme("colors.muted");
+  text-shadow:
+    0 0 2px theme("colors.surface"),
+    0 0 2px theme("colors.surface"),
+    0 0 3px theme("colors.surface");
+}
+.leaflet-container .leaflet-bottom .leaflet-control-attribution a {
+  color: inherit;
 }
