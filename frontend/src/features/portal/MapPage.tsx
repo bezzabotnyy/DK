@@ -1,5 +1,16 @@
+import type { Map as LeafletMap } from "leaflet";
 import { ChevronDown, ChevronRight, CircleHelp, SlidersHorizontal, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useCategories, useNearby, usePublicMap, useVehicles } from "../../api/hooks";
@@ -21,6 +32,8 @@ import { NotificationsBell } from "./NotificationsBell";
 const MapView = lazy(() => import("../../components/map/MapView"));
 
 const MAP_NOTE = "На карте только заявки, проверенные менеджером";
+// Радиус выбранного маркера (15 px) и его ореол (8 px) в markerIcon.
+const MARKER_CLEARANCE = 23;
 
 function since(item: PublicMapItem): string {
   return item.status === "IN_PROGRESS" || item.status === "DONE"
@@ -39,7 +52,7 @@ function SelectedCard({
   className?: string;
 }) {
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative [overflow-wrap:anywhere]", className)}>
       <button
         type="button"
         onClick={onClose}
@@ -59,6 +72,58 @@ function SelectedCard({
           Исполнитель: {item.contractor_name} · с {formatDayMonthTime(item.status_since)}
         </div>
       )}
+    </div>
+  );
+}
+
+function MarkerCard({ map, item, onClose }: { map: LeafletMap; item: PublicMapItem; onClose: () => void }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const area = card?.parentElement;
+    if (!card || !area) return;
+
+    const position = () => {
+      const point = map.latLngToContainerPoint([item.lat, item.lon]);
+      const container = map.getContainer().getBoundingClientRect();
+      const bounds = area.getBoundingClientRect();
+      const x = point.x + container.left - bounds.left;
+      const y = point.y + container.top - bounds.top;
+      const width = card.offsetWidth;
+      const height = card.offsetHeight;
+      const above = y - MARKER_CLEARANCE - height;
+      const below = y + MARKER_CLEARANCE;
+      let left = x - width / 2;
+      let top = above >= 0 ? above : below;
+      // Высокую карточку размещаем сбоку, если над точкой и под ней тесно.
+      if (above < 0 && below + height > bounds.height) {
+        left = x < bounds.width / 2 ? x + MARKER_CLEARANCE : x - MARKER_CLEARANCE - width;
+        top = y - height / 2;
+      }
+      card.style.left = `${Math.max(0, Math.min(left, bounds.width - width))}px`;
+      card.style.top = `${Math.max(0, Math.min(top, bounds.height - height))}px`;
+    };
+
+    position();
+    map.on("move resize", position);
+    const observer = new ResizeObserver(position);
+    observer.observe(card);
+    observer.observe(area);
+    return () => {
+      map.off("move resize", position);
+      observer.disconnect();
+    };
+  }, [map, item.lat, item.lon]);
+
+  return (
+    <div
+      ref={cardRef}
+      className="pointer-events-auto absolute max-h-full w-[300px] max-w-full overflow-y-auto rounded-card shadow-pop"
+    >
+      <Card className="p-4">
+        <SelectedCard item={item} onClose={onClose} />
+      </Card>
     </div>
   );
 }
@@ -115,10 +180,11 @@ function MapFallback() {
   return <div className="h-full w-full animate-pulse bg-map-land" aria-label="Загрузка карты" />;
 }
 
-/** «/» — карта работ по проверенным заявкам. `panel` — правая панель поверх карты (чат-бот на компьютере). */
+/** «/» — карта работ по проверенным заявкам. `panel` — правая панель чат-бота. */
 export function MapPage({ panel, title = "Карта работ" }: { panel?: ReactNode; title?: string }) {
   useDocumentTitle(title);
   const mobile = useIsMobile();
+  const [leafletMap, setLeafletMap] = useState<LeafletMap | null>(null);
   const { data: categories } = useCategories();
   const [disabledCats, setDisabledCats] = useState<Set<string>>(new Set());
   const [showRequests, setShowRequests] = useState(true);
@@ -159,6 +225,16 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
     [items],
   );
   const selectedItem = items.find((i) => i.number === selected) ?? null;
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet || !leafletMap || !selectedItem) return;
+    leafletMap.panInside([selectedItem.lat, selectedItem.lon], {
+      paddingBottomRight: [MARKER_CLEARANCE, sheet.offsetHeight + MARKER_CLEARANCE],
+      paddingTopLeft: [MARKER_CLEARANCE, MARKER_CLEARANCE],
+      animate: false,
+    });
+  }, [leafletMap, selectedItem]);
 
   // «Показать на карте» из личного кабинета: /?focus=2026-0147
   const [params] = useSearchParams();
@@ -200,6 +276,7 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
   const map = (
     <Suspense fallback={<MapFallback />}>
       <MapView
+        mapRef={setLeafletMap}
         markers={markers}
         selectedId={selected}
         onSelect={setSelected}
@@ -262,16 +339,19 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
               </div>
             </Card>
           </aside>
-          <section className="relative min-h-[560px] flex-1 overflow-hidden rounded-card border border-border">
-            {map}
-            {selectedItem && (
-              <Card className="absolute left-1/2 top-24 z-[600] w-[300px] -translate-x-1/2 p-4 shadow-pop lg:left-[55%]">
-                <SelectedCard item={selectedItem} onClose={() => setSelected(null)} />
-              </Card>
-            )}
-            <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[600] flex">
-              <div className="pointer-events-auto rounded-[12px] bg-surface/95 px-4 py-2.5 shadow-sm">
-                <Legend items={legendItems} note={MAP_NOTE} />
+          <section className="flex min-w-0 flex-1 overflow-hidden rounded-card border border-border">
+            <div className="relative min-w-0 flex-1">
+              {map}
+              <div className="pointer-events-none absolute inset-4 z-[600] flex flex-col gap-3">
+                {/* Справа оставляем место кнопкам масштаба, снизу — легенде. */}
+                <div className="relative mr-14 min-h-0 flex-1">
+                  {selectedItem && leafletMap && (
+                    <MarkerCard map={leafletMap} item={selectedItem} onClose={() => setSelected(null)} />
+                  )}
+                </div>
+                <div className="pointer-events-auto self-start rounded-[12px] bg-surface/95 px-4 py-2.5 shadow-sm">
+                  <Legend items={legendItems} note={MAP_NOTE} />
+                </div>
               </div>
             </div>
             {panel}
@@ -336,7 +416,10 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
             <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-1">{chips}</div>
           </div>
           <div className="absolute inset-0 z-0">{map}</div>
-          <div className="mt-auto z-[700] rounded-t-[18px] bg-surface px-4 pb-3 pt-2 shadow-sheet">
+          <div
+            ref={sheetRef}
+            className="z-[700] mt-auto min-h-0 overflow-y-auto rounded-t-[18px] bg-surface px-4 pb-3 pt-2 shadow-sheet"
+          >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-3" aria-hidden />
             {selectedItem && (
               <div className="mb-3">

@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import { LocateFixed, Minus, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
@@ -247,6 +247,7 @@ function MapControls({ mode, className }: { mode: "zoom" | "locate" | "zoom-loca
 }
 
 export interface MapViewProps {
+  mapRef?: Ref<L.Map>;
   markers: MapMarker[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
@@ -263,6 +264,7 @@ export interface MapViewProps {
 }
 
 export default function MapView({
+  mapRef,
   markers,
   selectedId,
   onSelect,
@@ -281,6 +283,7 @@ export default function MapView({
   return (
     <div className={cn("relative overflow-hidden bg-map-land", className)} role="region" aria-label={label}>
       <MapContainer
+        ref={mapRef}
         center={center}
         zoom={zoom}
         minZoom={11}
@@ -307,9 +310,14 @@ export default function MapView({
 function MapClick({ onClick }: { onClick: () => void }) {
   const map = useMap();
   useEffect(() => {
-    map.on("click", onClick);
+    const handleClick = (event: L.LeafletMouseEvent) => {
+      const target = event.originalEvent.target;
+      if (target instanceof Element && target.closest("button")) return;
+      onClick();
+    };
+    map.on("click", handleClick);
     return () => {
-      map.off("click", onClick);
+      map.off("click", handleClick);
     };
   }, [map, onClick]);
   return null;
