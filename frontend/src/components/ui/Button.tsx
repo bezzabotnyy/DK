@@ -12,7 +12,8 @@ const base =
   "disabled:cursor-not-allowed select-none whitespace-nowrap";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:bg-primary-hover disabled:bg-border-3 disabled:text-white",
+  primary:
+    "bg-primary text-white hover:bg-primary-hover hover:text-white disabled:bg-border-3 disabled:text-white",
   secondary: "bg-surface text-ink border border-border-strong hover:bg-bg disabled:text-muted-2",
   outline: "bg-surface text-primary border border-primary hover:bg-primary-tint disabled:opacity-50",
   ghost: "text-ink-2 hover:bg-bg-2 disabled:text-muted-2",
