@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { api } from "../../api/client";
@@ -18,6 +18,8 @@ export function NotificationsBell({ className, dark = false }: { className?: str
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [panel, setPanel] = useState<{ top: number; left: number; width: number } | null>(null);
   const { data } = useNotifications(Boolean(user));
   const markRead = useMutation({
     mutationFn: (body: { ids?: string[]; all?: boolean }) => api("/notifications/read", { body }),
@@ -32,6 +34,30 @@ export function NotificationsBell({ className, dark = false }: { className?: str
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  // На телефоне поповер позиционируем от кнопки, но всегда прижимаем к краям экрана:
+  // absolute right-0 у колокольчика у правого края давал отрицательный left.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const button = buttonRef.current;
+      if (!button) return;
+      const rect = button.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const width = Math.min(360, viewportWidth - 24);
+      const left = Math.min(Math.max(12, rect.right - width), viewportWidth - 12 - width);
+      setPanel({ top: Math.max(8, rect.bottom + 8), left, width });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
+
   if (!user) return null;
   const unread = data?.unread ?? 0;
   const items = data?.items.slice(0, 20) ?? [];
@@ -39,6 +65,7 @@ export function NotificationsBell({ className, dark = false }: { className?: str
   return (
     <div className={cn("relative", className)} ref={ref}>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={unread ? `Уведомления: ${unread} непрочитанных` : "Уведомления"}
         aria-haspopup="dialog"
@@ -56,11 +83,12 @@ export function NotificationsBell({ className, dark = false }: { className?: str
           </span>
         )}
       </button>
-      {open && (
+      {open && panel && (
         <div
           role="dialog"
           aria-label="Уведомления"
-          className="absolute right-0 top-full z-[1500] mt-2 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-[14px] border border-border bg-surface text-ink shadow-pop"
+          style={{ top: panel.top, left: panel.left, width: panel.width }}
+          className="fixed z-[1500] overflow-hidden rounded-[14px] border border-border bg-surface text-ink shadow-pop"
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <span className="text-[15px] font-semibold">Уведомления</span>

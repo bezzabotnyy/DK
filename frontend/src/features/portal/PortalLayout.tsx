@@ -1,12 +1,11 @@
-import { FileText, LogOut, Map as MapIcon, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { FileText, Map as MapIcon, Plus } from "lucide-react";
+import { NavLink, Outlet, useLocation } from "react-router";
 
-import { Avatar, Logo } from "../../components/ui/Brand";
+import { Logo } from "../../components/ui/Brand";
 import { ButtonLink } from "../../components/ui/Button";
+import { UserMenu } from "../../components/ui/UserMenu";
 import { cn } from "../../lib/hooks";
-import { ROLE_LABELS } from "../../lib/status";
-import { homeFor, useAuth } from "../auth/AuthProvider";
+import { useAuth } from "../auth/AuthProvider";
 import { NotificationsBell } from "./NotificationsBell";
 
 const navItems = [
@@ -14,61 +13,6 @@ const navItems = [
   { to: "/cabinet", label: "Мои заявки" },
   { to: "/how-it-works", label: "Как это работает" },
 ];
-
-function UserMenu() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-  if (!user) return null;
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-button px-2 py-1.5 text-[15px] font-medium text-ink hover:bg-bg"
-      >
-        <Avatar name={user.full_name} />
-        <span className="max-w-[160px] truncate">{user.full_name}</span>
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-[1500] mt-1 w-56 rounded-[12px] border border-border bg-surface py-1 shadow-pop"
-        >
-          <div className="px-3 py-2 text-[13px] text-muted">{ROLE_LABELS[user.role]}</div>
-          {user.role !== "resident" && (
-            <button
-              role="menuitem"
-              type="button"
-              className="block w-full px-3 py-2 text-left text-[14px] text-ink hover:bg-bg"
-              onClick={() => navigate(homeFor(user))}
-            >
-              {user.role === "executor" ? "АРМ исполнителя" : "Перейти в АРМ"}
-            </button>
-          )}
-          <button
-            role="menuitem"
-            type="button"
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[14px] text-ink hover:bg-bg"
-            onClick={() => void logout().then(() => navigate("/"))}
-          >
-            <LogOut className="h-4 w-4" aria-hidden /> Выйти
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function DesktopHeader() {
   const { user, status } = useAuth();
@@ -141,6 +85,7 @@ function MobileBottomNav() {
         <FileText className="h-5 w-5" aria-hidden />
         Мои заявки
       </NavLink>
+      <UserMenu bottom />
     </nav>
   );
 }

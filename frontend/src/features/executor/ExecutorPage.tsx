@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Camera, LogOut } from "lucide-react";
+import { ArrowLeft, Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -13,6 +13,7 @@ import { Textarea } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { PhotoTile } from "../../components/ui/PhotoTile";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { UserMenu } from "../../components/ui/UserMenu";
 import { Segmented } from "../../components/ui/Tabs";
 import { formatDayMonthTime, formatSince, formatTime } from "../../lib/format";
 import { cn, useDocumentTitle, useIsMobile } from "../../lib/hooks";
@@ -255,7 +256,13 @@ function RequestCard({ item }: { item: ExecutorItem }) {
         )}
       </Card>
       {(item.status === "ASSIGNED" || item.status === "IN_PROGRESS") && (
-        <Button variant="secondary" size="lg" block onClick={() => setDeclining(true)}>
+        <Button
+          variant="secondary"
+          size="lg"
+          block
+          className="!whitespace-normal"
+          onClick={() => setDeclining(true)}
+        >
           Не могу выполнить: написать менеджеру
         </Button>
       )}
@@ -265,8 +272,7 @@ function RequestCard({ item }: { item: ExecutorItem }) {
 }
 
 function Header() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   return (
     <header className="sticky top-0 z-[1000] flex items-center justify-between gap-3 bg-ink px-4 py-3 text-white">
       <div className="min-w-0 leading-tight">
@@ -278,14 +284,7 @@ function Header() {
           <span className="h-2 w-2 rounded-full bg-[#3BC57A]" aria-hidden /> на смене
         </span>
         <NotificationsBell dark />
-        <button
-          type="button"
-          aria-label="Выйти"
-          onClick={() => void logout().then(() => navigate("/login"))}
-          className="rounded-full p-2 text-muted-3 hover:bg-white/10 hover:text-white"
-        >
-          <LogOut className="h-5 w-5" />
-        </button>
+        <UserMenu dark compact hideArmLink logoutTo="/login" />
       </div>
     </header>
   );
