@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { MapPage } from "../portal/MapPage";
 import { BotPanel } from "./BotPanel";
 
-/** /report: на телефоне — полноэкранный чат-бот; на компьютере — правая панель 420 px поверх карты. */
+/** /report: на телефоне — полноэкранный чат-бот; на компьютере — правая панель рядом с картой. */
 export default function ReportRoute() {
   const desktop = useIsDesktop();
   const navigate = useNavigate();
@@ -17,7 +17,7 @@ export default function ReportRoute() {
       <MapPage
         title="Сообщить о проблеме"
         panel={
-          <div className="absolute inset-y-0 right-0 z-[900] flex w-[420px] max-w-full flex-col border-l border-border bg-bg shadow-pop">
+          <div className="relative z-[900] flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-bg shadow-pop">
             <BotPanel key={panelKey} onClose={() => navigate("/")} />
           </div>
         }
