@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import { useArmBadge } from "../../api/hooks";
 import { Avatar, LogoMark } from "../../components/ui/Brand";
+import { UserMenu } from "../../components/ui/UserMenu";
 import { cn } from "../../lib/hooks";
 import { ROLE_LABELS } from "../../lib/status";
 import { useAuth } from "../auth/AuthProvider";
@@ -149,12 +150,13 @@ export default function ArmLayout() {
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
-          <span className="font-semibold">Дорожный Контроль · АРМ</span>
+          <span className="min-w-0 flex-1 truncate font-semibold">Дорожный Контроль · АРМ</span>
           {badge?.unverified ? (
-            <span className="ml-auto rounded-chip bg-primary px-2 py-0.5 text-[12px] font-bold">
+            <span className="flex-none rounded-chip bg-primary px-2 py-0.5 text-[12px] font-bold">
               {badge.unverified} новых
             </span>
           ) : null}
+          <UserMenu dark compact hideArmLink logoutTo="/login" />
         </div>
         <main className="min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6">
           <Outlet />
