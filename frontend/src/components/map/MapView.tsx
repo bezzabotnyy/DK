@@ -249,6 +249,7 @@ function MapControls({ mode, className }: { mode: "zoom" | "locate" | "zoom-loca
 export interface MapViewProps {
   mapRef?: Ref<L.Map>;
   markers: MapMarker[];
+  fleet?: MapMarker[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onMapClick?: () => void;
@@ -266,6 +267,7 @@ export interface MapViewProps {
 export default function MapView({
   mapRef,
   markers,
+  fleet,
   selectedId,
   onSelect,
   onMapClick,
@@ -297,6 +299,9 @@ export default function MapView({
       >
         <MapTiles maxZoom={19} />
         <MarkersLayer markers={markers} selectedId={selectedId} onSelect={onSelect} cluster={cluster} />
+        {fleet && (
+          <MarkersLayer markers={fleet} selectedId={selectedId} onSelect={onSelect} cluster={false} />
+        )}
         <FlyTo target={flyTo} />
         <AutoResize />
         <BoundsReporter onChange={onBoundsChange} />
