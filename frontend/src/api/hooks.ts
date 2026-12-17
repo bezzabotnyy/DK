@@ -80,10 +80,11 @@ export const useVehicles = (enabled: boolean) =>
   useQuery({
     queryKey: keys.vehicles,
     queryFn: () => api<Vehicles>("/public/vehicles"),
-    // Когда техника включится (VEHICLES_ENABLED), позиции обновляются раз в 30 секунд
-    refetchInterval: (query) => (query.state.data?.enabled ? 30_000 : false),
+    // Оставляем запас до 30 с на задержку сети.
+    refetchInterval: (query) => query.state.data?.enabled === false ? false : 5_000,
     enabled,
-    staleTime: 30_000,
+    staleTime: 3_000,
+    retry: 1,
   });
 
 export const usePublicStatus = (number: string | null) =>

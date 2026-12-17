@@ -42,7 +42,7 @@ services:
       NOMINATIM_ENABLED: ${NOMINATIM_ENABLED:-true}
       NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
       GEO_USER_AGENT: ${GEO_USER_AGENT:-DorozhnyKontrol/0.1 (educational prototype)}
-      VEHICLES_ENABLED: ${VEHICLES_ENABLED:-false}
+      VEHICLES_ENABLED: ${VEHICLES_ENABLED:-true}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SEED_ON_START: ${SEED_ON_START:-true}
