@@ -368,6 +368,7 @@ function AssignBlock({ d }: { d: ArmDetail }) {
         <NearbyFleet
           lat={d.lat}
           lon={d.lon}
+          caption={`Заявка № ${d.number}`}
           selectable={new Set((canReassign ? others : active).map((c) => c.id))}
           currentId={d.contractor?.id}
           picked={picked}

@@ -3,7 +3,7 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { useArmMap, useArmVehicles } from "../../api/hooks";
-import { Legend } from "../../components/map/Legend";
+import { Legend, LegendMark } from "../../components/map/Legend";
 import type { MapMarker } from "../../components/map/MapView";
 import { Card } from "../../components/ui/Card";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -57,17 +57,6 @@ export default function ArmMapPage() {
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-[28px] font-bold text-ink">Карта заявок</h1>
         <span className="text-[15px] text-muted">{data ? `${data.total} на карте` : ""}</span>
-        {(fleetEnabled || !showFleet) && (
-          <Checkbox
-            label="Уборочная техника"
-            checked={showFleet}
-            onChange={(e) => {
-              setShowFleet(e.target.checked);
-              if (vehicle) setSelected(null);
-            }}
-            className="ml-auto self-center"
-          />
-        )}
       </div>
       <FiltersBar filters={filters} update={update} reset={reset} showNumber={false} />
       <section className="relative h-[calc(100dvh-270px)] min-h-[480px] overflow-hidden rounded-card border border-border">
@@ -121,9 +110,25 @@ export default function ArmMapPage() {
             className="absolute left-4 top-4 z-[600] w-[320px]"
           />
         )}
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[600] flex">
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[600] flex flex-wrap items-end gap-2">
+          {(fleetEnabled || !showFleet) && (
+            <Checkbox
+              label={
+                <span className="flex items-center gap-1.5">
+                  <LegendMark item={VEHICLE_LEGEND} />
+                  Уборочная техника
+                </span>
+              }
+              checked={showFleet}
+              onChange={(e) => {
+                setShowFleet(e.target.checked);
+                if (vehicle) setSelected(null);
+              }}
+              className="pointer-events-auto rounded-[12px] bg-surface/95 px-4 py-2.5 text-[14px] font-semibold shadow-sm"
+            />
+          )}
           <div className="pointer-events-auto rounded-[12px] bg-surface/95 px-4 py-2.5 shadow-sm">
-            <Legend items={fleet.length > 0 ? [...ARM_LEGEND, VEHICLE_LEGEND] : ARM_LEGEND} />
+            <Legend items={ARM_LEGEND} />
           </div>
         </div>
       </section>

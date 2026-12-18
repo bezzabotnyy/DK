@@ -1,13 +1,13 @@
 import type L from "leaflet";
-import { X } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Crosshair, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useArmVehicles } from "../../api/hooks";
 import type { ContractorBrief, Vehicle } from "../../api/types";
 import type { MapMarker } from "../../components/map/MapView";
 import { Card } from "../../components/ui/Card";
 import { cn } from "../../lib/hooks";
-import { VEHICLE_MARKER } from "../../lib/status";
+import { COLORS, VEHICLE_MARKER } from "../../lib/status";
 
 const MapView = lazy(() => import("../../components/map/MapView"));
 
@@ -101,6 +101,7 @@ export function VehicleCard({
 export function NearbyFleet({
   lat,
   lon,
+  caption,
   selectable,
   currentId,
   picked,
@@ -108,6 +109,8 @@ export function NearbyFleet({
 }: {
   lat: number;
   lon: number;
+  /** Подпись над булавкой заявки, например «Заявка № 2026-0147». */
+  caption: string;
   /** Организации, которые можно выбрать (активные, кроме текущей при переназначении). */
   selectable: Set<string>;
   currentId?: string;
@@ -121,24 +124,33 @@ export function NearbyFleet({
   const ranked = useMemo(() => nearestByContractor(items, lat, lon), [items, lat, lon]);
   const markers = useMemo(() => vehicleMarkers(items), [items]);
 
-  // Один раз на заявку показываем точку и ближайшие машины; дальше карту двигает менеджер.
+  // Заявка и три ближайшие машины в кадре. Сверху запас под булавку с подписью:
+  // остриё булавки стоит в точке, а сама она и подпись — выше.
+  const showRequest = useCallback(
+    (animate: boolean) => {
+      if (!map) return;
+      const points: [number, number][] = [
+        [lat, lon],
+        ...ranked.slice(0, 3).map((r): [number, number] => [r.vehicle.lat, r.vehicle.lon]),
+      ];
+      map.fitBounds(points, {
+        paddingTopLeft: [28, 84],
+        paddingBottomRight: [56, 24],
+        maxZoom: 16,
+        animate,
+      });
+    },
+    [map, ranked, lat, lon],
+  );
+
+  // Один раз на заявку; дальше карту двигает менеджер, а «К заявке» возвращает её.
   const fitted = useRef<string | null>(null);
   useEffect(() => {
     const key = `${lat},${lon}`;
     if (!map || ranked.length === 0 || fitted.current === key) return;
     fitted.current = key;
-    const points: [number, number][] = [
-      [lat, lon],
-      ...ranked.slice(0, 3).map((r): [number, number] => [r.vehicle.lat, r.vehicle.lon]),
-    ];
-    // Сверху запас под булавку: её остриё стоит в точке, а сама она выше.
-    map.fitBounds(points, {
-      paddingTopLeft: [28, 52],
-      paddingBottomRight: [56, 24],
-      maxZoom: 16,
-      animate: false,
-    });
-  }, [map, ranked, lat, lon]);
+    showRequest(false);
+  }, [map, ranked, lat, lon, showRequest]);
 
   if (!data?.enabled) return null;
 
@@ -154,23 +166,53 @@ export function NearbyFleet({
         <h3 className="text-[15px] font-semibold text-ink">Техника рядом</h3>
         <span className="text-[12px] text-muted">ГЛОНАСС, обновляется каждые 5 с</span>
       </div>
-      <Suspense fallback={<div className="h-[230px] animate-pulse rounded-[12px] bg-map-land" />}>
-        <MapView
-          mapRef={setMap}
-          markers={[]}
-          fleet={markers}
-          pin={{ lat, lon, label: "Место заявки" }}
-          selectedId={selected}
-          onSelect={pickVehicle}
-          onMapClick={() => setSelected(null)}
-          center={[lat, lon]}
-          zoom={14}
-          cluster={false}
-          controlsClassName="right-2 top-2"
-          className="h-[230px] rounded-[12px] border border-border"
-          label="Техника рядом с местом заявки"
-        />
-      </Suspense>
+      <div className="relative">
+        <Suspense fallback={<div className="h-[260px] animate-pulse rounded-[12px] bg-map-land" />}>
+          <MapView
+            mapRef={setMap}
+            markers={[]}
+            fleet={markers}
+            pin={{ lat, lon, label: `Место заявки: ${caption}`, caption, accent: true }}
+            selectedId={selected}
+            onSelect={pickVehicle}
+            onMapClick={() => setSelected(null)}
+            center={[lat, lon]}
+            zoom={14}
+            cluster={false}
+            controlsClassName="right-2 top-2"
+            className="h-[260px] rounded-[12px] border border-border"
+            label="Техника рядом с местом заявки"
+          />
+        </Suspense>
+        <button
+          type="button"
+          onClick={() => showRequest(true)}
+          className="absolute bottom-2 left-2 z-[600] inline-flex items-center gap-1.5 rounded-[10px] bg-surface/95 px-2.5 py-1.5 text-[13px] font-semibold text-ink shadow-sm hover:bg-surface"
+        >
+          <Crosshair className="h-4 w-4 text-danger" aria-hidden /> К заявке
+        </button>
+      </div>
+      <ul
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2"
+        aria-label="Обозначения"
+      >
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className="inline-block h-2.5 w-2.5 rounded-full"
+            style={{ background: COLORS.danger }}
+          />
+          Место заявки
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className="inline-block h-2.5 w-2.5 rounded-[3px]"
+            style={{ background: VEHICLE_MARKER }}
+          />
+          Техника организаций
+        </li>
+      </ul>
       {ranked.length === 0 ? (
         <p className="text-[13px] text-muted">Нет данных о технике организаций.</p>
       ) : (

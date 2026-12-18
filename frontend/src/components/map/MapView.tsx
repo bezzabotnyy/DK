@@ -5,7 +5,7 @@ import L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, Tooltip, useMap } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
 import { COLORS } from "../../lib/status";
@@ -55,13 +55,21 @@ export function MapTiles({ maxZoom = 18 }: { maxZoom?: number }) {
   );
 }
 
+function makePinIcon(color: string, scale = 1): L.DivIcon {
+  const w = Math.round(32 * scale);
+  const h = Math.round(40 * scale);
+  return L.divIcon({
+    className: "dk-marker",
+    iconSize: [w, h],
+    iconAnchor: [w / 2, h - 2 * scale],
+    html: `<svg width="${w}" height="${h}" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 39C16 39 30 24.5 30 15A14 14 0 0 0 2 15C2 24.5 16 39 16 39Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5.5" fill="#fff"/></svg>`,
+  });
+}
+
 /** Булавка «место заявки» (выбор места в боте, мини-карты АРМ). */
-export const pinIcon = L.divIcon({
-  className: "dk-marker",
-  iconSize: [32, 40],
-  iconAnchor: [16, 38],
-  html: `<svg width="32" height="40" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 39C16 39 30 24.5 30 15A14 14 0 0 0 2 15C2 24.5 16 39 16 39Z" fill="${COLORS.primary}" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5.5" fill="#fff"/></svg>`,
-});
+export const pinIcon = makePinIcon(COLORS.primary);
+/** Место заявки среди техники: крупнее и другого цвета, чем синие маркеры машин. */
+const requestPinIcon = makePinIcon(COLORS.danger, 1.2);
 
 export interface MapMarker {
   id: string;
@@ -269,8 +277,11 @@ export interface MapViewProps {
   markers: MapMarker[];
   /** Уборочная техника: отдельный слой без кластеров. */
   fleet?: MapMarker[];
-  /** Булавка места заявки поверх остальных маркеров. */
-  pin?: { lat: number; lon: number; label: string } | null;
+  /**
+   * Булавка места заявки поверх остальных маркеров. `accent` — красная и крупнее
+   * (на карте с техникой), `caption` — постоянная подпись над булавкой.
+   */
+  pin?: { lat: number; lon: number; label: string; caption?: string; accent?: boolean } | null;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onMapClick?: () => void;
@@ -327,12 +338,23 @@ export default function MapView({
         {pin && (
           <Marker
             position={[pin.lat, pin.lon]}
-            icon={pinIcon}
+            icon={pin.accent ? requestPinIcon : pinIcon}
             title={pin.label}
             alt={pin.label}
             interactive={false}
             zIndexOffset={2000}
-          />
+          >
+            {pin.caption && (
+              <Tooltip
+                permanent
+                direction="top"
+                offset={[0, pin.accent ? -46 : -38]}
+                className="dk-pin-caption"
+              >
+                {pin.caption}
+              </Tooltip>
+            )}
+          </Marker>
         )}
         <FlyTo target={flyTo} />
         <AutoResize />

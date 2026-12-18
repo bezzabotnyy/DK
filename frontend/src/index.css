@@ -53,6 +53,21 @@
 }
 /* Подпись OSM обязательна, но без плашки: мелкий серый текст с белым ореолом, чтобы читался на карте.
    Три класса — чтобы перебить leaflet.css, который грузится позже вместе с картой. */
+/* Подпись над булавкой заявки на карте с техникой */
+.leaflet-tooltip.dk-pin-caption {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: theme("colors.danger");
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 27, 45, 0.3);
+}
+.leaflet-tooltip.dk-pin-caption::before {
+  border-top-color: theme("colors.danger");
+}
+
 .leaflet-container .leaflet-bottom .leaflet-control-attribution {
   margin: 0 2px 1px 0;
   padding: 0 4px;
