@@ -16,6 +16,7 @@ export type NearbyItem = S["NearbyItem"];
 export type NearbyOut = S["NearbyOut"];
 export type PublicStatus = S["PublicStatusOut"];
 export type Vehicles = S["VehiclesOut"];
+export type Vehicle = S["VehicleOut"];
 export type GeoResult = S["GeoResultOut"];
 export type GeoSearch = S["GeoSearchOut"];
 

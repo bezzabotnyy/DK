@@ -49,16 +49,18 @@ class PublicStatusOut(BaseModel):
 
 
 class VehicleOut(BaseModel):
-    id: str
-    type: str
-    status: str
+    id: uuid.UUID
+    code: str = Field(description="Бортовой номер")
+    kind: str = Field(description="Тип техники")
+    status: str = Field(description="Состояние по данным трекера")
     lat: float
     lon: float
     updated_at: datetime
+    contractor: ContractorBrief | None
 
 
 class VehiclesOut(BaseModel):
-    enabled: bool
+    enabled: bool = Field(description="false, если техника выключена (VEHICLES_ENABLED)")
     items: list[VehicleOut]
 
 
@@ -203,6 +205,7 @@ class ResidentInfo(BaseModel):
     full_name: str
     phone_masked: str | None
     has_phone: bool
+    registered_at: datetime | None = Field(description="Когда житель зарегистрировался на портале")
 
 
 class EventOut(BaseModel):

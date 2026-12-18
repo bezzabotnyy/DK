@@ -192,23 +192,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/public/vehicles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Уборочная техника (заглушка) */
-    get: operations["vehicles_api_public_vehicles_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/geo/search": {
     parameters: {
       query?: never;
@@ -508,6 +491,28 @@ export interface paths {
     };
     /** Все заявки на карте (кроме отклонённых) */
     get: operations["map_requests_api_arm_map_requests_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/arm/vehicles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Уборочная техника на карте (ГЛОНАСС)
+     * @description Активная техника с последними координатами и организацией-владельцем.
+     *
+     *     Машина без координат от трекера (нет сигнала) в ответ не попадает.
+     */
+    get: operations["vehicles_api_arm_vehicles_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1180,6 +1185,7 @@ export interface components {
       /**
        * Photos
        * @description 1–5 фото: JPEG, PNG или WebP, до 10 МБ
+       * @default []
        */
       photos: string[];
     };
@@ -1974,6 +1980,11 @@ export interface components {
       phone_masked: string | null;
       /** Has Phone */
       has_phone: boolean;
+      /**
+       * Registered At
+       * @description Когда житель зарегистрировался на портале
+       */
+      registered_at: string | null;
     };
     /** SettingsOut */
     SettingsOut: {
@@ -2113,11 +2124,25 @@ export interface components {
     };
     /** VehicleOut */
     VehicleOut: {
-      /** Id */
+      /**
+       * Id
+       * Format: uuid
+       */
       id: string;
-      /** Type */
-      type: string;
-      /** Status */
+      /**
+       * Code
+       * @description Бортовой номер
+       */
+      code: string;
+      /**
+       * Kind
+       * @description Тип техники
+       */
+      kind: string;
+      /**
+       * Status
+       * @description Состояние по данным трекера
+       */
       status: string;
       /** Lat */
       lat: number;
@@ -2128,10 +2153,14 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      contractor: components["schemas"]["ContractorBrief"] | null;
     };
     /** VehiclesOut */
     VehiclesOut: {
-      /** Enabled */
+      /**
+       * Enabled
+       * @description false, если техника выключена (VEHICLES_ENABLED)
+       */
       enabled: boolean;
       /** Items */
       items: components["schemas"]["VehicleOut"][];
@@ -3005,82 +3034,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PublicStatusOut"];
-        };
-      };
-      /** @description Не выполнен вход */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-      /** @description Недостаточно прав */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-      /** @description Не найдено */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-      /** @description Недопустимый переход статуса и другие конфликты */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-      /** @description Ошибка в данных */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-      /** @description Превышен лимит */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorOut"];
-        };
-      };
-    };
-  };
-  vehicles_api_public_vehicles_get: {
-    parameters: {
-      query?: {
-        bbox?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["VehiclesOut"];
         };
       };
       /** @description Не выполнен вход */
@@ -4567,6 +4520,80 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ArmMapOut"];
+        };
+      };
+      /** @description Не выполнен вход */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+      /** @description Недостаточно прав */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+      /** @description Не найдено */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+      /** @description Недопустимый переход статуса и другие конфликты */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+      /** @description Ошибка в данных */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+      /** @description Превышен лимит */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorOut"];
+        };
+      };
+    };
+  };
+  vehicles_api_arm_vehicles_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VehiclesOut"];
         };
       };
       /** @description Не выполнен вход */

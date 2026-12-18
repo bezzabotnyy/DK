@@ -76,17 +76,6 @@ export const useNearby = (q: Query, enabled = true) =>
     placeholderData: keepPreviousData,
   });
 
-export const useVehicles = (enabled: boolean) =>
-  useQuery({
-    queryKey: keys.vehicles,
-    queryFn: () => api<Vehicles>("/public/vehicles"),
-    // Оставляем запас до 30 с на задержку сети.
-    refetchInterval: (query) => query.state.data?.enabled === false ? false : 5_000,
-    enabled,
-    staleTime: 3_000,
-    retry: 1,
-  });
-
 export const usePublicStatus = (number: string | null) =>
   useQuery({
     queryKey: keys.status(number ?? ""),
@@ -142,6 +131,20 @@ export const useArmMap = (q: Query) =>
     queryFn: () => api<ArmMap>("/arm/map/requests", { query: q }),
     refetchInterval: POLL_MS * 3,
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * Уборочная техника для АРМ. Позиции обновляются раз в 5 секунд, пока слой показан
+ * (устав: не реже раза в 30 секунд). Если техника выключена на сервере, опрос останавливается.
+ */
+export const useArmVehicles = (enabled: boolean) =>
+  useQuery({
+    queryKey: keys.vehicles,
+    queryFn: () => api<Vehicles>("/arm/vehicles"),
+    refetchInterval: (query) => (query.state.data?.enabled === false ? false : 5_000),
+    enabled,
+    staleTime: 3_000,
+    retry: 1,
   });
 
 export const useArmBadge = (enabled: boolean) =>

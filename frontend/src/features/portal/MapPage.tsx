@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { useCategories, useNearby, usePublicMap, useVehicles } from "../../api/hooks";
+import { useCategories, useNearby, usePublicMap } from "../../api/hooks";
 import type { GeoResult, PublicMapItem } from "../../api/types";
 import { AddressSearch } from "../../components/map/AddressSearch";
 import { Legend, LegendMark } from "../../components/map/Legend";
@@ -26,7 +26,7 @@ import { Checkbox } from "../../components/ui/Input";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { formatDayMonth, formatDayMonthTime, formatTime } from "../../lib/format";
 import { cn, useDebounced, useDocumentTitle, useIsMobile } from "../../lib/hooks";
-import { markerColor, PUBLIC_LEGEND, VEHICLE_LEGEND, VEHICLE_MARKER, type StatusCode } from "../../lib/status";
+import { markerColor, PUBLIC_LEGEND, type StatusCode } from "../../lib/status";
 import { NotificationsBell } from "./NotificationsBell";
 
 const MapView = lazy(() => import("../../components/map/MapView"));
@@ -210,61 +210,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
     },
     showRequests,
   );
-  const [showFleet, setShowFleet] = useState(false);
-  const vehicles = useVehicles(true);
-  const enabled = vehicles.data?.enabled === true && !vehicles.isError;
-  const fleet = enabled && showFleet ? vehicles.data?.items : undefined;
-  const fleetMarkers = useMemo<MapMarker[] | undefined>(
-    () => fleet?.map((v) => ({
-      id: v.id,
-      lat: v.lat,
-      lon: v.lon,
-      color: VEHICLE_MARKER,
-      shape: "square" as const,
-      label: v.id + " · " + v.type + " · " + v.status,
-    })),
-    [fleet],
-  );
-  const current = fleet?.find((v) => v.id === selected);
-  const vehicleFilter = (
-    <Checkbox
-      label={vehicles.isError ? "Техника · нет связи" : enabled
-        ? "Техника · демо (" + (vehicles.data?.items.length ?? 0) + ")"
-        : vehicles.isPending ? "Техника · загрузка" : "Уборочная техника · скоро"}
-      disabled={!enabled}
-      checked={enabled && showFleet}
-      onChange={(e) => {
-        const checked = e.target.checked;
-        setShowFleet(checked);
-        setSelected(null);
-        setFiltersOpen(false);
-        setSheetOpen(false);
-        if (checked && vehicles.data?.items.length) {
-          const points = vehicles.data.items.map((v): [number, number] => [v.lat, v.lon]);
-          leafletMap?.fitBounds(points, {
-            paddingTopLeft: mobile ? [32, 132] : [44, 44],
-            paddingBottomRight: mobile ? [40, 155] : [74, 95],
-            maxZoom: 15,
-            animate: false,
-          });
-        }
-      }}
-    />
-  );
-  const vehicleCard = current && (
-    <div className="pointer-events-auto max-w-[300px] rounded-[12px] bg-surface p-3 text-sm text-ink shadow-pop">
-      <button type="button" className="float-right p-1" aria-label="Закрыть сведения о технике"
-        onClick={() => setSelected(null)}><X className="h-5 w-5" /></button>
-      <div className="text-xs text-muted">Эмуляция ГЛОНАСС · {current.id}</div>
-      <strong className="block">{current.type}</strong>
-      <div>{current.status}</div>
-      <div className="mt-1 text-xs tabular-nums text-muted">
-        {current.lat.toFixed(5)}, {current.lon.toFixed(5)} ·{" "}
-        {new Date(current.updated_at).toLocaleTimeString("ru-RU", { timeZone: "Europe/Moscow" })} МСК
-      </div>
-    </div>
-  );
-
   const items = useMemo(() => (showRequests ? (mapData?.items ?? []) : []), [mapData, showRequests]);
   const markers: MapMarker[] = useMemo(
     () =>
@@ -318,10 +263,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
   }, []);
   const pickAddress = (r: GeoResult) => setFlyTo({ lat: r.lat, lon: r.lon, zoom: 17, key: Date.now() });
   const onBounds = useCallback((_bbox: string, c: [number, number]) => setCenter(c), []);
-  const vehicleLegend = {
-    ...VEHICLE_LEGEND, disabled: !enabled, label: enabled ? "Техника · демо" : "Техника",
-  };
-  const legendItems = [...PUBLIC_LEGEND, vehicleLegend];
 
   const chips = (categories ?? []).map((c) => (
     <Chip key={c.code} selected={!disabledCats.has(c.code)} onClick={() => toggleCat(c.code)}>
@@ -334,7 +275,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
       <MapView
         mapRef={setLeafletMap}
         markers={markers}
-        fleet={fleetMarkers}
         selectedId={selected}
         onSelect={setSelected}
         onMapClick={() => setSelected(null)}
@@ -365,7 +305,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
                   checked={showRequests}
                   onChange={(e) => setShowRequests(e.target.checked)}
                 />
-                {vehicleFilter}
               </fieldset>
               <div className="flex flex-col gap-2">
                 <span className="text-[13px] font-medium text-muted">Категории</span>
@@ -390,13 +329,12 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
               <div className="pointer-events-none absolute inset-4 z-[600] flex flex-col gap-3">
                 {/* Справа оставляем место кнопкам масштаба, снизу — легенде. */}
                 <div className="relative mr-14 min-h-0 flex-1">
-                  {vehicleCard}
                   {selectedItem && leafletMap && (
                     <MarkerCard map={leafletMap} item={selectedItem} onClose={() => setSelected(null)} />
                   )}
                 </div>
                 <div className="pointer-events-auto self-start rounded-[12px] bg-surface/95 px-4 py-2.5 shadow-sm">
-                  <Legend items={legendItems} note={fleet ? "Координаты техники имитируются" : MAP_NOTE} />
+                  <Legend items={PUBLIC_LEGEND} note={MAP_NOTE} />
                 </div>
               </div>
             </div>
@@ -452,7 +390,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
                   checked={showRequests}
                   onChange={(e) => setShowRequests(e.target.checked)}
                 />
-                {vehicleFilter}
               </Card>
             )}
             <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-1">{chips}</div>
@@ -463,7 +400,6 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
             className="z-[700] mt-auto min-h-0 overflow-y-auto rounded-t-[18px] bg-surface px-4 pb-3 pt-2 shadow-sheet"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-3" aria-hidden />
-            {vehicleCard}
             {selectedItem && (
               <div className="mb-3">
                 <SelectedCard item={selectedItem} onClose={() => setSelected(null)} />
@@ -494,11 +430,7 @@ export function MapPage({ panel, title = "Карта работ" }: { panel?: Re
               className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink"
               aria-label="Легенда карты"
             >
-              {[
-                ...PUBLIC_LEGEND.slice(1, 3),
-                { ...PUBLIC_LEGEND[3]!, label: "Выполнена" },
-                vehicleLegend,
-              ].map((item) => (
+              {[...PUBLIC_LEGEND.slice(1, 3), { ...PUBLIC_LEGEND[3]!, label: "Выполнена" }].map((item) => (
                 <li key={item.key} className="flex items-center gap-1.5">
                   <LegendMark item={item} />
                   {item.label}

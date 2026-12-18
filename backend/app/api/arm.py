@@ -21,10 +21,20 @@ from app.api.common import (
     unseen_by_executor,
     waiting,
 )
+from app.core.config import get_settings
 from app.core.deps import require_admin, require_staff
 from app.core.errors import AppError
 from app.db.session import get_session
-from app.models import Category, Contractor, Request, RequestEvent, Street, StreetAssignment, User
+from app.models import (
+    Category,
+    Contractor,
+    Request,
+    RequestEvent,
+    Street,
+    StreetAssignment,
+    User,
+    Vehicle,
+)
 from app.models.enums import LOCATION_SOURCE_LABELS, STATUS_LABELS, Role, Status
 from app.schemas.admin import (
     ContractorIn,
@@ -55,6 +65,8 @@ from app.schemas.requests import (
     RejectIn,
     ResidentInfo,
     SuggestionOut,
+    VehicleOut,
+    VehiclesOut,
 )
 from app.services import assignment, request_flow
 from app.services.exports import registry_xlsx
@@ -62,6 +74,7 @@ from app.services.mailer import commit
 from app.services.reports import status_text
 from app.services.settings_store import load_settings
 from app.services.timefmt import MSK, format_dt, now_utc
+from app.services.vehicles import get_vehicle_source
 
 router = APIRouter(prefix="/arm", tags=["arm"], dependencies=[Depends(require_staff)])
 
@@ -421,6 +434,7 @@ async def _detail(session: AsyncSession, number: str) -> ArmDetail:
             full_name=author.full_name if author else "—",
             phone_masked=mask_phone(author.phone) if author else None,
             has_phone=bool(author and author.phone),
+            registered_at=author.created_at if author else None,
         ),
         street_name=street.name if street else None,
         suggestion=suggestion,
@@ -559,6 +573,40 @@ async def map_requests(
         for r, c, k in rows
     ]
     return ArmMapOut(items=items, total=len(items))
+
+
+@router.get("/vehicles", response_model=VehiclesOut, summary="Уборочная техника на карте (ГЛОНАСС)")
+async def vehicles(session: AsyncSession = Depends(get_session)) -> VehiclesOut:
+    """Активная техника с последними координатами и организацией-владельцем.
+
+    Машина без координат от трекера (нет сигнала) в ответ не попадает.
+    """
+    if not get_settings().vehicles_enabled:
+        return VehiclesOut(enabled=False, items=[])
+    positions = {p.tracker_id: p for p in get_vehicle_source().list_positions()}
+    rows = (
+        await session.execute(
+            select(Vehicle, Contractor)
+            .outerjoin(Contractor, Contractor.id == Vehicle.contractor_id)
+            .where(Vehicle.is_active.is_(True))
+            .order_by(Vehicle.code)
+        )
+    ).all()
+    items = [
+        VehicleOut(
+            id=v.id,
+            code=v.code,
+            kind=v.kind,
+            status=p.status,
+            lat=p.lat,
+            lon=p.lon,
+            updated_at=p.updated_at,
+            contractor=ContractorBrief(id=c.id, name=c.name) if c else None,
+        )
+        for v, c in rows
+        if (p := positions.get(v.tracker_id)) is not None
+    ]
+    return VehiclesOut(enabled=True, items=items)
 
 
 # --- Исполнители ----------------------------------------------------------------------------

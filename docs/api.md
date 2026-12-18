@@ -145,9 +145,9 @@ curl -s "http://localhost:8080/api/public/map/requests?bbox=40.85,57.74,41.0,57.
 curl -s "http://localhost:8080/api/public/requests/nearby?lat=57.7677&lon=40.9264&limit=10"
 curl -s http://localhost:8080/api/public/requests/2026-0147/status
 # {"number":"2026-0147","category":"Гололёд","status":"IN_PROGRESS","status_label":"В работе",…}
-curl -s http://localhost:8080/api/public/vehicles
-# {"enabled":false,"items":[]}   — техника на карте вне объёма версии (заглушка)
 ```
+
+Уборочная техника жителям не показывается. Менеджеру и администратору её отдаёт `GET /api/arm/vehicles`: бортовой номер, тип, организация, состояние и координаты от ГЛОНАСС (сейчас эмулятор). Если `VEHICLES_ENABLED=false`, ответ `{"enabled": false, "items": []}`.
 
 На публичной карте — только проверенные и не отклонённые заявки; выполненные видны 7 дней (настройка `done_visible_days`). `bbox` — `west,south,east,north`. В публичных ответах нет персональных данных: ни имени, ни телефона, ни e-mail, ни фото, ни комментария. Статус по номеру ограничен 30 запросами в минуту с одного IP.
 

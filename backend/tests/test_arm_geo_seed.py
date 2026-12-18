@@ -83,11 +83,14 @@ async def test_reveal_phone_logs_pii_view(
 ) -> None:
     number = (await create_request())["number"]
     detail = (await client.get(f"/api/arm/requests/{number}", headers=actors.manager.headers)).json()
+    registered_at = detail["resident"].pop("registered_at")
     assert detail["resident"] == {
         "full_name": "Иван Петров",
         "phone_masked": "+7 9•• •••-••-41",
         "has_phone": True,
     }
+    # Дата регистрации жителя помогает отличить свежий аккаунт-спамер от постоянного жителя
+    assert registered_at == actors.resident.user.created_at.isoformat().replace("+00:00", "Z")
     assert "phone" not in detail["resident"]
     r = await client.post(f"/api/arm/requests/{number}/reveal-phone", headers=actors.manager.headers)
     assert r.json() == {"phone": "+7 900 000-00-41"}
