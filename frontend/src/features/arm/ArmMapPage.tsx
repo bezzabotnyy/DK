@@ -2,19 +2,24 @@ import { ArrowRight, X } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { useArmMap } from "../../api/hooks";
+import { useArmMap, useArmVehicles } from "../../api/hooks";
 import { Legend } from "../../components/map/Legend";
 import type { MapMarker } from "../../components/map/MapView";
 import { Card } from "../../components/ui/Card";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { formatDateTime } from "../../lib/format";
+import { Checkbox } from "../../components/ui/Input";
 import { useDocumentTitle } from "../../lib/hooks";
-import { ARM_LEGEND, markerColor, type StatusCode } from "../../lib/status";
+import { ARM_LEGEND, markerColor, VEHICLE_LEGEND, type StatusCode } from "../../lib/status";
+import { VEHICLE_ID_PREFIX, VehicleCard, vehicleMarkers } from "./fleet";
 import { FiltersBar, useArmFilters } from "./filters";
 
 const MapView = lazy(() => import("../../components/map/MapView"));
 
-/** Все заявки, кроме отклонённых, включая непроверенные (отдельный цвет). Клик по маркеру — карточка. */
+/**
+ * Все заявки, кроме отклонённых, включая непроверенные (отдельный цвет), и уборочная техника
+ * организаций (ГЛОНАСС). Клик по маркеру — карточка заявки или сведения о машине.
+ */
 export default function ArmMapPage() {
   useDocumentTitle("Карта заявок");
   const location = useLocation();
@@ -40,17 +45,36 @@ export default function ArmMapPage() {
   );
   const item = items.find((i) => i.number === selected);
 
+  const [showFleet, setShowFleet] = useState(true);
+  const { data: fleetData } = useArmVehicles(showFleet);
+  const fleetEnabled = fleetData?.enabled === true;
+  const vehicles = useMemo(() => (showFleet ? (fleetData?.items ?? []) : []), [fleetData, showFleet]);
+  const fleet = useMemo(() => vehicleMarkers(vehicles), [vehicles]);
+  const vehicle = vehicles.find((v) => VEHICLE_ID_PREFIX + v.id === selected);
+
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-[28px] font-bold text-ink">Карта заявок</h1>
         <span className="text-[15px] text-muted">{data ? `${data.total} на карте` : ""}</span>
+        {(fleetEnabled || !showFleet) && (
+          <Checkbox
+            label="Уборочная техника"
+            checked={showFleet}
+            onChange={(e) => {
+              setShowFleet(e.target.checked);
+              if (vehicle) setSelected(null);
+            }}
+            className="ml-auto self-center"
+          />
+        )}
       </div>
       <FiltersBar filters={filters} update={update} reset={reset} showNumber={false} />
       <section className="relative h-[calc(100dvh-270px)] min-h-[480px] overflow-hidden rounded-card border border-border">
         <Suspense fallback={<div className="h-full w-full animate-pulse bg-map-land" />}>
           <MapView
             markers={markers}
+            fleet={fleet}
             selectedId={selected}
             onSelect={setSelected}
             onMapClick={() => setSelected(null)}
@@ -90,9 +114,16 @@ export default function ArmMapPage() {
             </Link>
           </Card>
         )}
+        {vehicle && (
+          <VehicleCard
+            vehicle={vehicle}
+            onClose={() => setSelected(null)}
+            className="absolute left-4 top-4 z-[600] w-[320px]"
+          />
+        )}
         <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[600] flex">
           <div className="pointer-events-auto rounded-[12px] bg-surface/95 px-4 py-2.5 shadow-sm">
-            <Legend items={ARM_LEGEND} />
+            <Legend items={fleet.length > 0 ? [...ARM_LEGEND, VEHICLE_LEGEND] : ARM_LEGEND} />
           </div>
         </div>
       </section>

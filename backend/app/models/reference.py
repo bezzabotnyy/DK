@@ -29,6 +29,25 @@ class Contractor(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 
+class Vehicle(Base):
+    """Единица уборочной техники организации-исполнителя.
+
+    Координаты в базе не хранятся: их отдаёт источник телеметрии (services/vehicles.py)
+    по идентификатору бортового трекера `tracker_id`.
+    """
+
+    __tablename__ = "vehicles"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(20), unique=True)
+    kind: Mapped[str] = mapped_column(String(100))
+    tracker_id: Mapped[str] = mapped_column(String(64), unique=True)
+    contractor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contractors.id"), nullable=True, index=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+
 class Category(Base):
     __tablename__ = "categories"
 

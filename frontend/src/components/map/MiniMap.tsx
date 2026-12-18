@@ -4,8 +4,7 @@ import { MapContainer, Marker } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
 import { COLORS } from "../../lib/status";
-import { pinIcon } from "./LocationPicker";
-import { MapTiles } from "./MapView";
+import { MapTiles, pinIcon } from "./MapView";
 
 /** Небольшая неинтерактивная карта с маркером (карточка АРМ, чат-бот). */
 export default function MiniMap({

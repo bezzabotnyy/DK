@@ -7,7 +7,6 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import category_brief, check_number, status_since
-from app.core.config import get_settings
 from app.core.deps import client_ip
 from app.core.errors import AppError
 from app.core.ratelimit import status_limiter
@@ -24,14 +23,11 @@ from app.schemas.requests import (
     PublicMapItem,
     PublicMapOut,
     PublicStatusOut,
-    VehicleOut,
-    VehiclesOut,
 )
 from app.services import geo
 from app.services.assignment import haversine_m
 from app.services.settings_store import load_settings
 from app.services.timefmt import now_utc
-from app.services.vehicles import get_vehicle_source
 
 router = APIRouter(tags=["public"])
 
@@ -150,22 +146,6 @@ async def public_status(
         verified=r.verified_at is not None,
         created_at=r.created_at,
         status_since=status_since(r),
-    )
-
-
-@router.get("/public/vehicles", response_model=VehiclesOut, summary="Уборочная техника (заглушка)")
-async def vehicles(bbox: str | None = None) -> VehiclesOut:
-    if not get_settings().vehicles_enabled:
-        return VehiclesOut(enabled=False, items=[])
-    box = _parse_bbox(bbox)
-    source = get_vehicle_source()
-    positions = source.list_positions((box[1], box[0], box[3], box[2]) if box else None)
-    return VehiclesOut(
-        enabled=True,
-        items=[
-            VehicleOut(id=p.id, type=p.type, status=p.status, lat=p.lat, lon=p.lon, updated_at=p.updated_at)
-            for p in positions
-        ],
     )
 
 

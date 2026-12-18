@@ -5,7 +5,7 @@ import L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 
 import { cn } from "../../lib/hooks";
 import { COLORS } from "../../lib/status";
@@ -55,6 +55,14 @@ export function MapTiles({ maxZoom = 18 }: { maxZoom?: number }) {
   );
 }
 
+/** Булавка «место заявки» (выбор места в боте, мини-карты АРМ). */
+export const pinIcon = L.divIcon({
+  className: "dk-marker",
+  iconSize: [32, 40],
+  iconAnchor: [16, 38],
+  html: `<svg width="32" height="40" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 39C16 39 30 24.5 30 15A14 14 0 0 0 2 15C2 24.5 16 39 16 39Z" fill="${COLORS.primary}" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5.5" fill="#fff"/></svg>`,
+});
+
 export interface MapMarker {
   id: string;
   lat: number;
@@ -66,8 +74,18 @@ export interface MapMarker {
 
 function markerIcon(m: MapMarker, selected: boolean): L.DivIcon {
   if (m.shape === "square") {
-    const html = `<span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:${m.color};border:2px solid #fff;box-shadow:0 1px 4px rgba(15,27,45,.3)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span>`;
-    return L.divIcon({ html, className: "dk-marker", iconSize: [24, 24], iconAnchor: [12, 12] });
+    const box = selected ? 32 : 24;
+    const glyph = selected ? 18 : 14;
+    const shadow = selected
+      ? `0 0 0 6px ${m.color}33,0 2px 6px rgba(15,27,45,.35)`
+      : "0 1px 4px rgba(15,27,45,.3)";
+    const html = `<span style="display:flex;align-items:center;justify-content:center;width:${box}px;height:${box}px;border-radius:${selected ? 8 : 6}px;background:${m.color};border:2px solid #fff;box-shadow:${shadow}"><svg width="${glyph}" height="${glyph}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span>`;
+    return L.divIcon({
+      html,
+      className: "dk-marker",
+      iconSize: [box, box],
+      iconAnchor: [box / 2, box / 2],
+    });
   }
   const size = selected ? 30 : 18;
   const halo = selected
@@ -249,7 +267,10 @@ function MapControls({ mode, className }: { mode: "zoom" | "locate" | "zoom-loca
 export interface MapViewProps {
   mapRef?: Ref<L.Map>;
   markers: MapMarker[];
+  /** Уборочная техника: отдельный слой без кластеров. */
   fleet?: MapMarker[];
+  /** Булавка места заявки поверх остальных маркеров. */
+  pin?: { lat: number; lon: number; label: string } | null;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onMapClick?: () => void;
@@ -268,6 +289,7 @@ export default function MapView({
   mapRef,
   markers,
   fleet,
+  pin,
   selectedId,
   onSelect,
   onMapClick,
@@ -301,6 +323,16 @@ export default function MapView({
         <MarkersLayer markers={markers} selectedId={selectedId} onSelect={onSelect} cluster={cluster} />
         {fleet && (
           <MarkersLayer markers={fleet} selectedId={selectedId} onSelect={onSelect} cluster={false} />
+        )}
+        {pin && (
+          <Marker
+            position={[pin.lat, pin.lon]}
+            icon={pinIcon}
+            title={pin.label}
+            alt={pin.label}
+            interactive={false}
+            zIndexOffset={2000}
+          />
         )}
         <FlyTo target={flyTo} />
         <AutoResize />

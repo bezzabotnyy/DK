@@ -34,6 +34,7 @@ from app.models import (
     Street,
     StreetAssignment,
     User,
+    Vehicle,
 )
 from app.models.enums import (
     REJECT_REASON_LABELS,
@@ -47,6 +48,7 @@ from app.services.fonts import cyrillic_font
 from app.services.photos import ProcessedImage, process_image, store_photo
 from app.services.settings_store import DEFAULTS
 from app.services.timefmt import now_utc, to_msk
+from app.services.vehicles import DEMO_FLEET
 
 DEMO_PASSWORD = "demo12345"
 
@@ -155,6 +157,18 @@ async def seed_reference(session: AsyncSession) -> None:
                     category_id=categories[category_code].id if category_code else None,
                     contractor_id=contractors[contractor_key].id,
                     auto_assign=auto,
+                )
+            )
+    if not await session.scalar(select(func.count()).select_from(Vehicle)):
+        by_name = {c.name: c for c in (await session.execute(select(Contractor))).scalars()}
+        for code, kind, tracker_id, contractor_name in DEMO_FLEET:
+            owner = by_name.get(contractor_name)
+            session.add(
+                Vehicle(
+                    code=code,
+                    kind=kind,
+                    tracker_id=tracker_id,
+                    contractor_id=owner.id if owner else None,
                 )
             )
     for key, value in DEFAULTS.items():

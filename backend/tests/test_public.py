@@ -126,11 +126,6 @@ async def test_status_by_number_is_rate_limited(client: AsyncClient, actors: Act
     assert codes[30] == 429
 
 
-async def test_vehicles_stub(client: AsyncClient, db: AsyncSession) -> None:
-    r = await client.get("/api/public/vehicles")
-    assert r.json() == {"enabled": False, "items": []}
-
-
 async def test_public_categories(client: AsyncClient, db: AsyncSession) -> None:
     r = await client.get("/api/public/categories")
     codes = [c["code"] for c in r.json()]

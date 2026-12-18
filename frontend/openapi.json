@@ -1140,105 +1140,6 @@
         }
       }
     },
-    "/api/public/vehicles": {
-      "get": {
-        "tags": [
-          "public"
-        ],
-        "summary": "Уборочная техника (заглушка)",
-        "operationId": "vehicles_api_public_vehicles_get",
-        "parameters": [
-          {
-            "name": "bbox",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Bbox"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VehiclesOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Не выполнен вход",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Недостаточно прав",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Не найдено",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Недопустимый переход статуса и другие конфликты",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Ошибка в данных",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Превышен лимит",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/geo/search": {
       "get": {
         "tags": [
@@ -3621,6 +3522,93 @@
             }
           }
         }
+      }
+    },
+    "/api/arm/vehicles": {
+      "get": {
+        "tags": [
+          "arm"
+        ],
+        "summary": "Уборочная техника на карте (ГЛОНАСС)",
+        "description": "Активная техника с последними координатами и организацией-владельцем.\n\nМашина без координат от трекера (нет сигнала) в ответ не попадает.",
+        "operationId": "vehicles_api_arm_vehicles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не выполнен вход",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не найдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Недопустимый переход статуса и другие конфликты",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка в данных",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Превышен лимит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/arm/contractors": {
@@ -9764,13 +9752,27 @@
           "has_phone": {
             "type": "boolean",
             "title": "Has Phone"
+          },
+          "registered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered At",
+            "description": "Когда житель зарегистрировался на портале"
           }
         },
         "type": "object",
         "required": [
           "full_name",
           "phone_masked",
-          "has_phone"
+          "has_phone",
+          "registered_at"
         ],
         "title": "ResidentInfo"
       },
@@ -10164,15 +10166,23 @@
         "properties": {
           "id": {
             "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
-          "type": {
+          "code": {
             "type": "string",
-            "title": "Type"
+            "title": "Code",
+            "description": "Бортовой номер"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "Тип техники"
           },
           "status": {
             "type": "string",
-            "title": "Status"
+            "title": "Status",
+            "description": "Состояние по данным трекера"
           },
           "lat": {
             "type": "number",
@@ -10186,16 +10196,28 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "contractor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContractorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
-          "type",
+          "code",
+          "kind",
           "status",
           "lat",
           "lon",
-          "updated_at"
+          "updated_at",
+          "contractor"
         ],
         "title": "VehicleOut"
       },
@@ -10203,7 +10225,8 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "title": "Enabled"
+            "title": "Enabled",
+            "description": "false, если техника выключена (VEHICLES_ENABLED)"
           },
           "items": {
             "items": {

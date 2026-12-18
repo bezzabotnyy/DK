@@ -58,6 +58,7 @@ DATA_TABLES = [
     "users",
     "street_assignments",
     "streets",
+    "vehicles",
     "contractors",
     "categories",
     "settings",

@@ -17,6 +17,7 @@ import { StatusBadge } from "../../components/ui/StatusBadge";
 import { daysAgo, formatDateTime, formatDayMonthTime, formatTime, plural } from "../../lib/format";
 import { cn, useDocumentTitle } from "../../lib/hooks";
 import { REJECT_REASONS, type StatusCode } from "../../lib/status";
+import { NearbyFleet } from "./fleet";
 
 const MiniMap = lazy(() => import("../../components/map/MiniMap"));
 
@@ -364,6 +365,16 @@ function AssignBlock({ d }: { d: ArmDetail }) {
         <p className="mt-2 text-[13px] text-muted">Назначить можно после проверки заявки.</p>
       )}
       {(canAssign || canReassign) && (
+        <NearbyFleet
+          lat={d.lat}
+          lon={d.lon}
+          selectable={new Set((canReassign ? others : active).map((c) => c.id))}
+          currentId={d.contractor?.id}
+          picked={picked}
+          onPick={setChoice}
+        />
+      )}
+      {(canAssign || canReassign) && (
         <div className="mt-4 flex flex-col gap-1.5">
           <label className="flex flex-col gap-1.5 text-[13px] font-medium text-muted">
             {canReassign ? "Переназначить на" : d.suggestion ? "Или выбрать другого" : "Исполнитель"}
@@ -419,6 +430,14 @@ function History({ d }: { d: ArmDetail }) {
   );
 }
 
+/** Дата регистрации жителя: свежий аккаунт помогает распознать спам. */
+function registeredText(value: string | null | undefined): React.ReactNode {
+  if (!value) return <span className="text-muted">—</span>;
+  const ago = daysAgo(value);
+  if (ago <= 1) return `${formatDateTime(value)} · новый аккаунт`;
+  return `${formatDateTime(value)} · ${ago} ${plural(ago, ["день", "дня", "дней"])} назад`;
+}
+
 export default function ArmCardPage() {
   const { number = "" } = useParams();
   const location = useLocation();
@@ -442,7 +461,7 @@ export default function ArmCardPage() {
     ["Категория", <CategoryRow key="c" d={d} />],
     ["Комментарий", d.comment ?? <span className="text-muted">—</span>],
     ["Житель", <ResidentRow key="r" d={d} />],
-    ["Согласие на ПД", `Получено в чат-боте, ${formatDateTime(d.consent_at)}`],
+    ["Зарегистрирован", registeredText(d.resident.registered_at)],
   ];
 
   return (

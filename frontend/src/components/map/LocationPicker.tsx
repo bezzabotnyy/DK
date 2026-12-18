@@ -11,14 +11,7 @@ import { COLORS } from "../../lib/status";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { AddressSearch } from "./AddressSearch";
-import { KOSTROMA_BOUNDS, KOSTROMA_CENTER, MapTiles, ZoomControls } from "./MapView";
-
-export const pinIcon = L.divIcon({
-  className: "dk-marker",
-  iconSize: [32, 40],
-  iconAnchor: [16, 38],
-  html: `<svg width="32" height="40" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 39C16 39 30 24.5 30 15A14 14 0 0 0 2 15C2 24.5 16 39 16 39Z" fill="${COLORS.primary}" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5.5" fill="#fff"/></svg>`,
-});
+import { KOSTROMA_BOUNDS, KOSTROMA_CENTER, MapTiles, pinIcon, ZoomControls } from "./MapView";
 
 export interface PickedLocation {
   lat: number;
@@ -86,7 +79,9 @@ export default function LocationPicker({
     setGeo(null);
     setManualAddress(null);
     try {
-      const result = await api<GeoResult>("/geo/reverse", { query: { lat: lat.toFixed(6), lon: lon.toFixed(6) } });
+      const result = await api<GeoResult>("/geo/reverse", {
+        query: { lat: lat.toFixed(6), lon: lon.toFixed(6) },
+      });
       if (ticket === revision.current) setGeo(result);
     } catch {
       // При недоступном геокодере адрес можно ввести вручную.
@@ -180,10 +175,22 @@ export default function LocationPicker({
       <div className="flex flex-col gap-3 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-start gap-2 text-[15px] font-semibold text-ink" aria-live="polite">
           {loading ? <Loader2 className="mt-1 h-4 w-4 animate-spin text-muted" aria-hidden /> : null}
-          <span>{loading ? "Определяем адрес…" : geo?.approximate || !geo ? "Адрес приблизительный. Проверьте улицу или введите адрес вручную." : "Проверьте адрес выбранной точки"}</span>
+          <span>
+            {loading
+              ? "Определяем адрес…"
+              : geo?.approximate || !geo
+                ? "Адрес приблизительный. Проверьте улицу или введите адрес вручную."
+                : "Проверьте адрес выбранной точки"}
+          </span>
         </div>
-        <label>Адрес выбранной точки
-          <Input maxLength={300} disabled={loading} value={manualAddress ?? address} onChange={(e) => setManualAddress(e.target.value)} />
+        <label>
+          Адрес выбранной точки
+          <Input
+            maxLength={300}
+            disabled={loading}
+            value={manualAddress ?? address}
+            onChange={(e) => setManualAddress(e.target.value)}
+          />
         </label>
         {geo && !geo.in_city && (
           <div className="flex items-start gap-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger">
